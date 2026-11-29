@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write   # to publish the "kernel-drop-latest" download
+  contents: write   # to publish the "kernel-drop-latest" and "kips-parlor-latest" downloads
 
 concurrency:
   group: build-${{ github.ref }}
@@ -28,14 +28,15 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/rgbds
-          key: rgbds-${{ env.RGBDS_VERSION }}
+          # "-gfx": this cache also holds rgbgfx, which SameBoy's GBC boot ROM needs.
+          key: rgbds-${{ env.RGBDS_VERSION }}-gfx
 
       - name: Build RGBDS
         if: steps.rgbds-cache.outputs.cache-hit != 'true'
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq bison libpng-dev
           git clone --depth 1 --branch "$RGBDS_VERSION" https://github.com/gbdev/rgbds ~/rgbds
-          make -C ~/rgbds -j"$(nproc)" rgbasm rgblink rgbfix Q=
+          make -C ~/rgbds -j"$(nproc)" rgbasm rgblink rgbfix rgbgfx Q=
 
       - name: Build Kernel Drop
         run: make -C pocket/kernel-drop RGBDS=$HOME/rgbds/ KERNEL_DROP_BUILD="$GITHUB_RUN_NUMBER"
@@ -51,16 +52,17 @@ jobs:
           name: seed-room-alpha-${{ github.run_number }}
           path: pocket-color/seed-room/seed-room.gbc
 
-      - name: Check header (no Nintendo logo)
+      - name: Check headers (no Nintendo logo)
         run: |
           python3 - <<'EOF'
-          d = open("pocket/kernel-drop/kernel-drop.gb", "rb").read()
-          assert all(b == 0 for b in d[0x104:0x134]), "logo area must stay empty"
-          chk = 0
-          for b in d[0x134:0x14D]:
-              chk = (chk - b - 1) & 0xFF
-          assert d[0x14D] == chk, "bad header checksum"
-          print("header OK, size", len(d))
+          for path in ("pocket/kernel-drop/kernel-drop.gb", "gbc/kips-parlor/kips-parlor.gbc"):
+              d = open(path, "rb").read()
+              assert all(b == 0 for b in d[0x104:0x134]), path + ": logo area must stay empty"
+              chk = 0
+              for b in d[0x134:0x14D]:
+                  chk = (chk - b - 1) & 0xFF
+              assert d[0x14D] == chk, path + ": bad header checksum"
+              print(path, "header OK, size", len(d))
           EOF
 
       - name: Test in SameBoy (headless)
@@ -68,13 +70,25 @@ jobs:
           git clone --depth 1 --branch "$SAMEBOY_VERSION" https://github.com/LIJI32/SameBoy ~/SameBoy
           SAMEBOY=$HOME/SameBoy RGBDS=$HOME/rgbds/ tools/gbtest/run.sh
 
+      # Runs after Kernel Drop's tests because run.sh clears build/test first.
+      - name: Test Kip's Parlor in SameBoy (menus, two linked consoles, Lab)
+        run: SAMEBOY=$HOME/SameBoy RGBDS=$HOME/rgbds/ tools/gbtest/run-gbc.sh
+
       - name: Upload ROM and screenshots
         uses: actions/upload-artifact@v4
         with:
           name: kernel-drop-${{ github.run_number }}
           path: |
             pocket/kernel-drop/kernel-drop.gb
-            build/test/*.png
+            build/test/kernel-drop-*.png
+
+      - name: Upload Kip's Parlor ROM and screenshots
+        uses: actions/upload-artifact@v4
+        with:
+          name: kips-parlor-${{ github.run_number }}
+          path: |
+            gbc/kips-parlor/kips-parlor.gbc
+            build/test/parlor-*.png
 
       - name: Publish latest download
         if: github.ref == 'refs/heads/main' && github.event_name == 'push'
@@ -88,6 +102,21 @@ jobs:
             build/test/kernel-drop-title.png \
             --title "Kernel Drop (latest build ${{ github.run_number }})" \
             --notes "Built from ${{ github.sha }}. Original Kettle Forge Studios game for Pocket. Runs in Kernelcade and emulators that skip the boot ROM." \
+            --prerelease
+
+      # Same idea for Kip's Parlor: the website and Kernelcade pick up "kips-parlor-latest".
+      - name: Publish latest Kip's Parlor download
+        if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          cp gbc/kips-parlor/kips-parlor.gbc "kips-parlor-build-${{ github.run_number }}.gbc"
+          gh release delete kips-parlor-latest --cleanup-tag --yes 2>/dev/null || true
+          gh release create kips-parlor-latest \
+            "kips-parlor-build-${{ github.run_number }}.gbc" \
+            build/test/parlor-title.png \
+            --title "Kip's Parlor (latest build ${{ github.run_number }})" \
+            --notes "Built from ${{ github.sha }}. Original Kettle Forge Studios game for GBC. Runs in Kernelcade and emulators that skip the boot ROM." \
             --prerelease
 
   eight-bit:
