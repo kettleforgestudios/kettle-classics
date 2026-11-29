@@ -16,6 +16,16 @@ They follow Kip, a popcorn kernel, from seed to POP. The games tell one loose, c
 Every game is original (code, art, music), uses every button on its system, and has a
 hidden Lab mode for testing. The built games are bundled in Kernelcade as built-in games.
 
+## Branches: dev and main
+
+Same setup as Kernelcade's Dev and Main (owner's choice, Nov 29 2026).
+
+- **dev:** all new work lands here. Every push builds test ROMs of every game and saves
+  them as downloadable artifacts on the GitHub Actions run.
+- **main:** only what the owner approves gets merged from dev. A push to main also publishes
+  the `kernel-drop-latest` and `kips-parlor-latest` releases, which the website and
+  Kernelcade pick up automatically.
+
 ## Layout
 
 ```

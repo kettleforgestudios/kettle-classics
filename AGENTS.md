@@ -2,7 +2,8 @@
 
 Read `README.md`, `shared/docs/RULES.md` and the game's `DESIGN.md` before changing anything.
 
-1. Work on `main` in small commits. CI must stay green (`gh run list`).
+1. Work on `dev` in small commits, never straight on `main`. CI must stay green (`gh run list`).
+   `main` only gets what the owner approves; the website and Kernelcade pick up builds of `main`.
 2. Everything must be ORIGINAL: no code, art, music, characters or names from existing games.
 3. Tools must be permissively licensed (MIT, BSD, zlib, ISC, public domain/CC0). Never copy
    code from GPL/LGPL/MPL or non-commercial projects.
