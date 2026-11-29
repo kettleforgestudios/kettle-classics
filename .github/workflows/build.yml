@@ -43,6 +43,9 @@ jobs:
       - name: Build Seed Room
         run: make -C pocket-color/seed-room RGBDS=$HOME/rgbds/
 
+      - name: Build Kip's Parlor
+        run: make -C gbc/kips-parlor RGBDS=$HOME/rgbds/
+
       - uses: actions/upload-artifact@v4
         with:
           name: seed-room-alpha-${{ github.run_number }}

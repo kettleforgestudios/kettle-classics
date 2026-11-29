@@ -1,0 +1,6 @@
+build/
+src/gfx.inc
+src/tiles.inc
+*.gbc
+*.sym
+*.map
