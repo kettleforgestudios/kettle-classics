@@ -8,18 +8,18 @@ Kip hosts a parlor of four classic two-player games. Every game can be played ag
 port. In link play each move is one tiny message, so Kernelcade can later carry the same
 messages over LoRa radio (Meshtastic) instead of a cable. See `shared/link/LINK.md`.
 
-Status (Nov 29 2026): **scaffold**. Title, game menu, mode menu, link waiting screen and
-**Checkers** are playable: vs Kip, 2 players and link (host/join). The other three games show
-"COMING SOON" on the menu. Not pushed or built in CI yet.
+Status (Nov 29 2026): **all four games playable** on `dev`: Checkers, Reversi, Dots and boxes
+and Four in a row, each vs Kip, 2 players and link (host/join), plus the Lab. `main` (and so the
+website and Kernelcade) still has the Checkers-only build until the owner approves a merge.
 
 ## Games
 
 | Game | Status | Notes |
 |---|---|---|
 | Checkers | playable | 8x8 English rules: forced jumps, multi-jumps, kings, crowning ends the turn, 50-each draw rule |
-| Reversi | planned | board and link format ready (`A` = square, `$FF` = pass) |
-| Dots and boxes | planned | `A` = line number |
-| Four in a row | planned | `A` = column. Our own name for the game; never call it by a brand name |
+| Reversi | playable | 8x8, flip what you trap; no move = pass; both stuck = most discs wins. Your legal squares light up |
+| Dots and boxes | playable | 6x6 dots, 5x5 boxes; finishing a box gives another turn; most boxes wins |
+| Four in a row | playable | 7 columns x 6 rows; four in a line wins, full board draws. Our own name for the game; never call it by a brand name |
 
 ## Controls (Checkers)
 
@@ -30,12 +30,27 @@ Status (Nov 29 2026): **scaffold**. Title, game menu, mode menu, link waiting sc
 - **Start:** pause menu (Resume / Quit).
 - Menus: D-pad and A, B goes back. **Select on the mode menu** opens the hidden Lab.
 
+## Controls (the other three)
+
+- **Reversi:** D-pad moves the cursor, A places a disc on a lit square.
+- **Dots and boxes:** the cursor sits on a line. Left/right jumps to the next line of the same
+  kind; up/down swaps between an across line and the up-and-down line beside it. A draws it.
+- **Four in a row:** left/right moves the disc over the columns, A drops it.
+- **Start:** pause menu in every game.
+
 ## Kip, the computer player
 
 Kip tries every legal hop on a copy of the board and scores it: +40 for a jump, +30 for being
 crowned, -45 if the moved piece can be jumped right after, -6 for moving a man off the back
 row, plus 0-15 luck. Simple, but Kip won't give pieces away and takes what you leave hanging.
 Kip waits 40 frames before each hop so you can follow the move.
+
+- **Reversi:** each legal square scores 100 + a square table (corners +60, the squares next to
+  a corner -25 to -30) + 2 per disc flipped + 0-7 luck.
+- **Dots and boxes:** each free line scores 64, +80 per box it finishes, -30 per box it leaves
+  with three sides (a gift), + 0-7 luck. Kip doesn't count chains yet.
+- **Four in a row:** a winning drop first, then blocking yours; otherwise favours the middle and
+  longer runs, and avoids a drop that lets you win on top of it.
 
 ## Link play
 
@@ -75,7 +90,11 @@ gbc/kips-parlor/
   src/video.asm     palettes, text and tile drawing into the screen buffers, sprites
   src/sound.asm     sound effects, Kip's motif and the POP jingle
   src/menu.asm      title, mode menu, link waiting screen
-  src/checkers.asm  rules, Kip, drawing, link moves
+  src/checkers.asm  rules, Kip, drawing, link moves (its own turn handling, written first)
+  src/parlor.asm    turn rules shared by the other three: who moves, status line, pause, game over
+  src/reversi.asm   Reversi
+  src/dots.asm      Dots and boxes
+  src/four.asm      Four in a row
 shared/link/        the shared link code and message format (LINK.md)
 tools/gbtest/gbctest.c, run-gbc.sh   headless tests in SameBoy, including two linked consoles
 ```

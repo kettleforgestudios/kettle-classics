@@ -59,8 +59,8 @@ Game ids: 1 Checkers, 2 Reversi, 3 Dots and boxes, 4 Four in a row.
 | Game | A | B |
 |---|---|---|
 | Checkers | from square 0-63 | to square 0-63, plus `$80` if the same player jumps again |
-| Reversi | square 0-63 (or `$FF` = pass) | 0 |
-| Dots and boxes | line number | 0 |
+| Reversi | square 0-63 (row * 8 + column). A pass sends nothing: both sides see there is no move | 0 |
+| Dots and boxes | line 0-59 (0-29 across, row * 5 + column; 30-59 up and down, 30 + row * 6 + column) | 0 |
 | Four in a row | column 0-6 | 0 |
 
 Checkers squares count row by row from the top-left of the Red player's view

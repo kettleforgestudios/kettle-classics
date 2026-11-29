@@ -66,17 +66,6 @@ TitleUpdate::
     ret z
     ld a, [wMenuPick]
     ld [wGamePick], a
-    and a                   ; only Checkers is playable so far
-    jr z, .ready
-    ld a, SFX_BAD
-    call PlaySfx
-    ld a, PAL_PICK
-    ldh [hTextPal], a
-    ld c, 13
-    ld b, 4
-    ld de, TxtSoon
-    jp PrintLine
-.ready
     ld a, SFX_SELECT
     call PlaySfx
     xor a
@@ -91,9 +80,9 @@ ModeEnter::
     call ClearScreen
     ld a, PAL_TEXT
     ldh [hTextPal], a
-    ld b, 6                 ; the game's name as the heading
+    call GameName           ; the game's name as the heading
+    ld b, 3
     ld c, 1
-    ld de, TxtCheckers
     call PrintAt
     ld a, PAL_KIP
     ldh [hTextPal], a
@@ -138,8 +127,7 @@ ModeUpdate::
     call PlaySfx
     ld a, MODE_LAB
     ld [wMode], a
-    ld a, STATE_CHECKERS
-    jp SetState
+    jp StartGame
 .notLab
     ld hl, ModeNames
     call MenuMove
@@ -155,8 +143,7 @@ ModeUpdate::
     ld a, STATE_LINKWAIT
     jp SetState
 .local
-    ld a, STATE_CHECKERS
-    jp SetState
+    jp StartGame
 
 ; ---------------------------------------------------------------------------
 ; Waiting for the link partner
@@ -165,9 +152,9 @@ LinkWaitEnter::
     call ClearScreen
     ld a, PAL_TEXT
     ldh [hTextPal], a
-    ld b, 6
+    call GameName
+    ld b, 3
     ld c, 1
-    ld de, TxtCheckers
     call PrintAt
     ld a, PAL_KIP
     ldh [hTextPal], a
@@ -201,7 +188,12 @@ LinkWaitEnter::
     jr z, .start
     ld a, LINK_GUEST
 .start
-    ld b, GAME_CHECKERS
+    ld b, a                 ; the link game id is the menu line + 1 (link.inc)
+    ld a, [wGamePick]
+    inc a
+    ld c, a
+    ld a, b
+    ld b, c
     jp LinkStart
 
 LinkWaitUpdate::
@@ -227,8 +219,28 @@ LinkWaitUpdate::
     ldh a, [hLinkUp]
     and a
     ret z
-    ld a, STATE_CHECKERS    ; both sides are here: play!
+    jp StartGame            ; both sides are here: play!
+
+; StartGame: go to the picked game's screen.
+StartGame:
+    ld a, [wGamePick]
+    add STATE_CHECKERS
     jp SetState
+
+; GameName: returns de = the picked game's name.
+GameName:
+    ld a, [wGamePick]
+    add a
+    ld hl, GameNames
+    add l
+    ld l, a
+    adc h
+    sub l
+    ld h, a
+    ld a, [hli]
+    ld d, [hl]
+    ld e, a
+    ret
 
 ; ---------------------------------------------------------------------------
 ; Menu helpers. A menu is a list of texts (hl), one per line from row MENU_Y,
@@ -322,7 +334,6 @@ TxtTitle:     db "KIP'S PARLOR", STR_END
 TxtPickGame:  db "PICK A GAME, PAL!", STR_END
 TxtTitleHelp: db "D-PAD MOVE  A PICK", STR_END
 TxtCopyright: db "KETTLE FORGE 2026", STR_END
-TxtSoon:      db "COMING SOON!", STR_END
 TxtCheckers:: db "CHECKERS", STR_END
 TxtKipAsks:   db "WHO'S PLAYING?", STR_END
 TxtModeHelp:  db "A START   B BACK", STR_END

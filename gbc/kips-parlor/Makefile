@@ -8,7 +8,8 @@ FIX   := $(RGBDS)rgbfix
 SHARED := ../../shared/link
 INC   := -I src -I $(SHARED)
 
-OBJS := build/main.o build/video.o build/sound.o build/menu.o build/checkers.o build/link.o
+OBJS := build/main.o build/video.o build/sound.o build/menu.o build/checkers.o \
+        build/parlor.o build/reversi.o build/dots.o build/four.o build/link.o
 
 kips-parlor.gbc: $(OBJS)
 	$(LINK) -n kips-parlor.sym -m kips-parlor.map -o $@ $(OBJS)
@@ -19,7 +20,7 @@ kips-parlor.gbc: $(OBJS)
 src/gfx.inc src/tiles.inc: art/make_gfx.py
 	$(PYTHON) art/make_gfx.py
 
-build/%.o: src/%.asm src/hardware.inc src/game.inc src/tiles.inc src/gfx.inc $(SHARED)/link.inc | build
+build/%.o: src/%.asm src/hardware.inc src/game.inc src/parlor.inc src/tiles.inc src/gfx.inc $(SHARED)/link.inc | build
 	$(ASM) -Wall $(INC) -o $@ $<
 
 build/link.o: $(SHARED)/link.asm $(SHARED)/link.inc src/hardware.inc | build

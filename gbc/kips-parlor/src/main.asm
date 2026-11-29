@@ -169,9 +169,9 @@ CallFromTable::
     jp hl
 
 StateEnter:
-    dw TitleEnter, ModeEnter, LinkWaitEnter, CheckersEnter
+    dw TitleEnter, ModeEnter, LinkWaitEnter, CheckersEnter, ReversiEnter, DotsEnter, FourEnter
 StateUpdate:
-    dw TitleUpdate, ModeUpdate, LinkWaitUpdate, CheckersUpdate
+    dw TitleUpdate, ModeUpdate, LinkWaitUpdate, CheckersUpdate, ReversiUpdate, DotsUpdate, FourUpdate
 
 ; --- VBlank: the screen has finished drawing, so video memory is free for ~1 ms ---
 VBlankHandler:

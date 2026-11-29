@@ -83,6 +83,7 @@ FONT = {
     '>': '.#... ..#.. ...#. ....# ...#. ..#.. .#...',
     '(': '...#. ..#.. .#... .#... .#... ..#.. ...#.',
     ')': '.#... ..#.. ...#. ...#. ...#. ..#.. .#...',
+    '&': '.##.. #..#. .##.. .#... #.#.# #..#. .##.#',
 }
 charmap = []
 for ch, glyph in FONT.items():
@@ -154,6 +155,49 @@ add('T_CURSOR', [
     '00000000',
     '00000000',
 ])
+
+
+# --- Four in a row: an empty hole in the board (colour 2 = the hole's wooden rim) ---
+def hole():
+    rows = []
+    for y in range(16):
+        row = ''
+        for x in range(16):
+            d = hypot(x - 7.5, y - 7.5)
+            row += '2' if 5.6 < d <= 7.3 else '0'
+        rows.append(row)
+    return rows
+
+
+add_big('T_HOLE', hole())
+
+
+# --- Reversi: a board cell with grid lines on its top and left edges (colour 2) ---
+def with_grid(rows):
+    out = []
+    for y, r in enumerate(rows):
+        out.append(''.join('2' if (y == 0 or x == 0) else ch for x, ch in enumerate(r)))
+    return out
+
+
+add_big('T_CELL', with_grid(['0' * 16] * 16))
+add_big('T_DISC', with_grid(disc(False)))
+
+# --- Dots and boxes: a dot, drawn lines (colour 1), and free lines as faint dashes (colour 2) ---
+add('T_DOT', [
+    '00000000',
+    '00000000',
+    '00033000',
+    '00333300',
+    '00333300',
+    '00033000',
+    '00000000',
+    '00000000',
+])
+add('T_HLINE', ['00000000'] * 3 + ['11111111'] * 2 + ['00000000'] * 3)
+add('T_VLINE', ['00011000'] * 8)
+add('T_HDASH', ['00000000'] * 3 + ['20202020', '02020202'] + ['00000000'] * 3)
+add('T_VDASH', ['00020000', '00002000'] * 4)
 
 
 def encode(rows):

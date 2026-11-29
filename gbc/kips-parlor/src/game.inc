@@ -8,7 +8,10 @@ DEF MAP_BYTES EQU 32 * 18   ; the part of the background map we use (18 rows of 
 DEF STATE_TITLE    EQU 0    ; pick a game
 DEF STATE_MODE     EQU 1    ; pick vs Kip / 2 players / link
 DEF STATE_LINKWAIT EQU 2    ; waiting for the link partner
-DEF STATE_CHECKERS EQU 3
+DEF STATE_CHECKERS EQU 3    ; the four games, in menu order (STATE_CHECKERS + wGamePick)
+DEF STATE_REVERSI  EQU 4
+DEF STATE_DOTS     EQU 5
+DEF STATE_FOUR     EQU 6
 
 ; How the game is being played
 DEF MODE_KIP   EQU 0        ; you against Kip (the computer)
