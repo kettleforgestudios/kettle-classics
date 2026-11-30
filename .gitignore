@@ -5,3 +5,6 @@ build/
 *.sym
 *.map
 *.ppm
+*.nes
+*.lbl
+8-bit/fields-of-silk/tiles.chr
