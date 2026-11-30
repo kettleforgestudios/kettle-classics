@@ -8,3 +8,4 @@ build/
 *.nes
 *.lbl
 8-bit/fields-of-silk/tiles.chr
+__pycache__/

@@ -4,3 +4,4 @@ src/tiles.inc
 *.gbc
 *.sym
 *.map
+src/title.inc

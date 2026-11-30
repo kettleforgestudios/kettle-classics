@@ -34,11 +34,22 @@ addr() {
   printf '%04X' $(( 16#$a + ${2:-0} ))
 }
 sq() { addr wBoard "$1"; }   # checkers square N (row * 8 + column)
-run() { "$out/gbctest" "$boot" "$rom" "$@"; }
+# Every run starts on the title picture; Start on frame 286 opens the game menu
+# (on both consoles in a link run), so the menu is up by frame 300.
+run() {
+  local frames=$1; shift
+  if [ "${1:-}" = link ]; then
+    shift
+    "$out/gbctest" "$boot" "$rom" "$frames" link "press:286:T:2" "2.press:286:T:2" "$@"
+  else
+    "$out/gbctest" "$boot" "$rom" "$frames" "press:286:T:2" "$@"
+  fi
+}
 
-# The title is up by frame 300 (after SameBoy's boot animation).
+# The title picture is up by frame 230 (after SameBoy's boot animation).
 echo "== Run 1: title, menus, first move against Kip"
 run 600 \
+  "expect:230:$(addr hState):07" "shot:282:$out/parlor-splash.ppm" \
   "expect:300:$(addr hState):00" "shot:300:$out/parlor-title.ppm" \
   "press:320:A:2"  "expect:330:$(addr hState):01" "shot:340:$out/parlor-mode.ppm" \
   "press:360:A:2"  "expect:370:$(addr hState):03" "expect:370:$(addr wMoveCount):07" \

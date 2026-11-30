@@ -75,6 +75,9 @@ Boot:
     ld bc, TilesEnd - Tiles
     call CopyBytes
 
+    ; The title picture's own tiles go into video memory bank 1 (splash.asm).
+    call LoadTitleTiles
+
     ; Clear the background map (bank 0) and its attributes (bank 1).
     ld hl, $9800
     ld bc, $400
@@ -110,8 +113,8 @@ Boot:
 
     call SoundInit
 
-    ; First screen: the title.
-    ld a, STATE_TITLE
+    ; First screen: the title picture (Start goes on to the game menu).
+    ld a, STATE_SPLASH
     call SetState
     ; Copy the first screen now, while the screen is still off.
     call PushBuffersNow
@@ -170,8 +173,10 @@ CallFromTable::
 
 StateEnter:
     dw TitleEnter, ModeEnter, LinkWaitEnter, CheckersEnter, ReversiEnter, DotsEnter, FourEnter
+    dw SplashEnter
 StateUpdate:
     dw TitleUpdate, ModeUpdate, LinkWaitUpdate, CheckersUpdate, ReversiUpdate, DotsUpdate, FourUpdate
+    dw SplashUpdate
 
 ; --- VBlank: the screen has finished drawing, so video memory is free for ~1 ms ---
 VBlankHandler:
@@ -198,7 +203,7 @@ VBlankHandler:
 ; PushBuffers: copy wMap to the tile map (bank 0) and wAttr to the attributes
 ; (bank 1) with the GBC's general-purpose video DMA. The CPU waits while it runs,
 ; about 0.55 ms for both: well inside VBlank.
-PushBuffersNow:
+PushBuffersNow::
 PushBuffers:
     xor a
     ldh [rVBK], a
@@ -253,7 +258,7 @@ WaitVBlank::
 
 ; LCDOff: turn the screen off, waiting for VBlank first (turning it off mid-frame
 ; can damage original hardware).
-LCDOff:
+LCDOff::
     ldh a, [rLCDC]
     bit 7, a
     ret z

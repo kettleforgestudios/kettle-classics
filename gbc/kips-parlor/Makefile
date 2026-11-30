@@ -9,7 +9,7 @@ SHARED := ../../shared/link
 INC   := -I src -I $(SHARED)
 
 OBJS := build/main.o build/video.o build/sound.o build/menu.o build/checkers.o \
-        build/parlor.o build/reversi.o build/dots.o build/four.o build/link.o
+        build/parlor.o build/reversi.o build/dots.o build/four.o build/link.o build/splash.o
 
 kips-parlor.gbc: $(OBJS)
 	$(LINK) -n kips-parlor.sym -m kips-parlor.map -o $@ $(OBJS)
@@ -19,6 +19,12 @@ kips-parlor.gbc: $(OBJS)
 
 src/gfx.inc src/tiles.inc: art/make_gfx.py
 	$(PYTHON) art/make_gfx.py
+
+# The title picture: drawn in art/title_art.py, cut into tiles by make_title.py.
+src/title.inc: art/make_title.py art/title_art.py
+	$(PYTHON) art/make_title.py
+
+build/splash.o: src/title.inc
 
 build/%.o: src/%.asm src/hardware.inc src/game.inc src/parlor.inc src/tiles.inc src/gfx.inc $(SHARED)/link.inc | build
 	$(ASM) -Wall $(INC) -o $@ $<
@@ -30,6 +36,6 @@ build:
 	mkdir -p build
 
 clean:
-	rm -rf build kips-parlor.gbc kips-parlor.sym kips-parlor.map src/gfx.inc src/tiles.inc
+	rm -rf build kips-parlor.gbc kips-parlor.sym kips-parlor.map src/gfx.inc src/tiles.inc src/title.inc
 
 .PHONY: clean

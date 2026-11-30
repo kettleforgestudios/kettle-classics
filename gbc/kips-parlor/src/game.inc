@@ -12,6 +12,7 @@ DEF STATE_CHECKERS EQU 3    ; the four games, in menu order (STATE_CHECKERS + wG
 DEF STATE_REVERSI  EQU 4
 DEF STATE_DOTS     EQU 5
 DEF STATE_FOUR     EQU 6
+DEF STATE_SPLASH   EQU 7    ; the title picture with PRESS START (first screen)
 
 ; How the game is being played
 DEF MODE_KIP   EQU 0        ; you against Kip (the computer)

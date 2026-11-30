@@ -9,8 +9,19 @@ port. In link play each move is one tiny message, so Kernelcade can later carry 
 messages over LoRa radio (Meshtastic) instead of a cable. See `shared/link/LINK.md`.
 
 Status (Nov 29 2026): **all four games playable** on `dev`: Checkers, Reversi, Dots and boxes
-and Four in a row, each vs Kip, 2 players and link (host/join), plus the Lab. `main` (and so the
-website and Kernelcade) still has the Checkers-only build until the owner approves a merge.
+and Four in a row, each vs Kip, 2 players and link (host/join), plus the Lab. All four were merged
+to `main` on Nov 29. Nov 30 on `dev`: a title picture (owner approved the cozy board-game parlor
+look), the falling disc in Four in a row, and clearer lines in Dots and boxes.
+
+## Title screen
+
+The game opens on a picture: a cozy board-game parlor with striped-wood panelling, the bold
+KIP'S PARLOR logo, Kip in a knitted red scarf, and a wooden table with a checkerboard and a Four
+in a row board. PRESS START blinks (32 frames on, 32 off); Start or A opens the game menu.
+The picture is drawn in code (`art/title_art.py`) and cut into GBC tiles by `art/make_title.py`:
+183 tiles in video bank 1 (so the game's own tiles in bank 0 are untouched) and 8 palettes of
+its own, swapped back to the game's palettes (screen briefly off) when you press Start. Every
+8x8 tile uses at most 4 colours, so the art is kept simple enough that nothing gets recoloured.
 
 ## Games
 
@@ -90,6 +101,9 @@ button test page, and a compile-time switch to leave the Lab out of public build
 ```
 gbc/kips-parlor/
   art/make_gfx.py   draws the font, pieces, Kip and cursor; writes src/gfx.inc and src/tiles.inc
+  art/title_art.py  the title picture, drawn in code
+  art/make_title.py cuts the picture into tiles and palettes; writes src/title.inc
+  src/splash.asm    the title picture screen (PRESS START)
   src/main.asm      start-up, main loop, VBlank, joypad, random numbers
   src/video.asm     palettes, text and tile drawing into the screen buffers, sprites
   src/sound.asm     sound effects, Kip's motif and the POP jingle
