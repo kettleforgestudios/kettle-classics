@@ -24,7 +24,7 @@ LoadPalettes::
     jr nz, .bg
     ld a, $80
     ldh [rOCPS], a
-    ld b, 2 * 4 * 2
+    ld b, 4 * 4 * 2
 .obj
     ld a, [hli]
     ldh [rOCPD], a
@@ -84,6 +84,16 @@ ObjPalettes:
     rgb 31, 24, 6
     rgb 21, 12, 3
     rgb 4, 2, 1
+    ; 2 red disc (the same colours as background palette 2; colour 0 is see-through)
+    rgb 0, 0, 0
+    rgb 27, 6, 4
+    rgb 15, 2, 2
+    rgb 31, 25, 6
+    ; 3 gold disc (as background palette 3)
+    rgb 0, 0, 0
+    rgb 31, 27, 14
+    rgb 22, 16, 6
+    rgb 13, 7, 2
 
 ; ClearScreen: fill the whole buffer with blank tiles in palette PAL_TEXT.
 ClearScreen::

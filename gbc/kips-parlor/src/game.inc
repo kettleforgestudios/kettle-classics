@@ -30,6 +30,11 @@ DEF PAL_GOLD_HI   EQU 5     ; highlighted square, gold piece colours
 DEF PAL_KIP       EQU 6     ; Kip's colours
 DEF PAL_PICK      EQU 7     ; gold text: the menu line that's picked
 
+; Sprite palettes (sprite attribute bits 0-2)
+DEF OBJ_CURSOR    EQU 0     ; the corner brackets
+DEF OBJ_RED       EQU 2     ; a red disc on the move (Four in a row's falling disc)
+DEF OBJ_GOLD      EQU 3     ; a gold disc on the move
+
 ; Sound effects (PlaySfx)
 DEF SFX_MOVE    EQU 0
 DEF SFX_SELECT  EQU 1

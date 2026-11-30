@@ -75,6 +75,7 @@ pick() {
 turn=$(addr wPTurn)
 
 for game in 1 2 3; do
+  landed=410
   case $game in
     1) name=reversi
        # Red's first move: the cursor starts on square 19, which traps 27.
@@ -93,14 +94,16 @@ for game in 1 2 3; do
        mine="$(addr wFBoard 38):01"
        # Gold drops on top of it: spot 4 * 7 + 3 = 31.
        theirs="$(addr wFBoard 31):02"
-       answer="" ;;
+       answer=""
+       # The disc takes about half a second to fall and bounce, so check later.
+       landed=460 ;;
   esac
   expects() { local who=$1 at=$2; shift 2; local e; for e in "$@"; do echo "${who}expect:$at:$e"; done; }
 
   echo "== $name: a move against Kip"
   run 600 $(pick $game) "press:320:A:2" "press:360:A:2" \
     "expect:370:$(addr hState):0$((3 + game))" "shot:380:$out/parlor-$name.ppm" \
-    "press:400:A:2" $(expects "" 410 $mine "$turn:02") \
+    "press:400:A:2" $(expects "" $landed $mine "$turn:02") \
     "expect:520:$turn:01" "shot:520:$out/parlor-$name-kip.ppm"
 
   echo "== $name: two consoles over the link cable"

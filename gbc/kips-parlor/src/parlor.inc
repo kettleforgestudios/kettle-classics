@@ -18,7 +18,7 @@ DEF PH_KIP    EQU 1   ; Kip is thinking
 DEF PH_REMOTE EQU 2   ; waiting for the link partner's move
 DEF PH_OVER   EQU 3   ; game over
 DEF PH_PAUSE  EQU 4   ; pause menu
-DEF PH_WAIT   EQU 5   ; a short pause the game uses itself (Reversi: "no move, pass")
+DEF PH_WAIT   EQU 5   ; a short pause the game uses itself (Reversi: "no move, pass"; Four in a row: a disc falling)
 
 DEF KIP_DELAY  EQU 40 ; frames Kip "thinks" before a move, so you can follow it
 DEF LAB_DELAY  EQU 2  ; ...and in the Lab, where speed matters more

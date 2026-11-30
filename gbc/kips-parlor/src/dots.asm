@@ -39,6 +39,7 @@ wDGot:     db               ; boxes claimed by this move
 wDCurX:    db               ; cursor on the 0-10 grid (see MoveCursor)
 wDCurY:    db
 wDCurRight: db              ; 1 = up/down from an across line goes right, not left
+wDBlink:   db               ; counts frames, so the bar over the cursor's line blinks
 wDI:       db               ; loop counters and Kip's working space
 wDBest:    db
 wDBestLine: db
@@ -89,6 +90,9 @@ BeginTurn:
 ; Every frame
 
 DotsUpdate::
+    ld a, [wPPhase]
+    cp PH_HUMAN             ; the cursor's bar only shows while a player here picks
+    call nz, HideBar
     ld a, [wPPhase]
     ld hl, PhaseTable
     jp CallFromTable
@@ -154,6 +158,8 @@ RemoteTurn:
 DrawLine:
     ld [wDMove], a
     ld [wDLast], a
+    call HideBar            ; (this wipes a, so load the line again)
+    ld a, [wDMove]
     ld b, a                 ; tell the link partner, if this side is ours
     ld c, 0
     call PSendMove
@@ -594,7 +600,82 @@ Corners:
     ld d, T_CURSOR
     ld e, 3
     ld a, OAMF_XFLIP | OAMF_YFLIP
-    jp SetSprite            ; bottom-right
+    call SetSprite          ; bottom-right
+    ; fall through
+
+; ShowBar: a bright bar over the line under the cursor, blinking, if that line
+; is still free (sprites 4 and 5). An across line's tiles start at pixel
+; x = 12 * cx - 4, y = 12 * cy + 8; an up-and-down line's at x = 12 * cx, y = 12 * cy + 4.
+ShowBar:
+    ld hl, wDBlink
+    inc [hl]
+    ld a, [hl]
+    and 31
+    cp 22                   ; on for 22 frames, off for 10
+    jr nc, HideBar
+    call CursorLine
+    ld l, a
+    ld h, HIGH(wDLine)
+    ld a, [hl]
+    and a
+    jr nz, HideBar          ; already drawn: the corners are enough
+    ld a, [wDCurX]          ; 12 * cx
+    ld b, a
+    add a
+    add b
+    add a
+    add a
+    ld b, a
+    ld a, [wDCurY]          ; 12 * cy
+    ld c, a
+    add a
+    add c
+    add a
+    add a
+    ld c, a
+    ld a, [wDCurY]
+    bit 0, a
+    jr nz, .vertical
+    ld a, b                 ; across: two tiles side by side
+    sub 4
+    ld b, a
+    ld a, c
+    add 8
+    ld c, a
+    ld d, T_HSEL
+    ld e, 4
+    push bc
+    xor a
+    call SetSprite
+    pop bc
+    ld a, b
+    add 8
+    ld b, a
+    jr .second
+.vertical
+    ld a, c                 ; up and down: one tile above the other
+    add 4
+    ld c, a
+    ld d, T_VSEL
+    ld e, 4
+    push bc
+    xor a
+    call SetSprite
+    pop bc
+    ld a, c
+    add 8
+    ld c, a
+.second
+    ld e, 5
+    xor a
+    jp SetSprite
+
+; HideBar: sprites 4 and 5 off screen.
+HideBar:
+    ld hl, wShadowOAM + 4 * 4
+    ld bc, 2 * 4
+    xor a
+    jp FillBytes
 
 ; ===========================================================================
 ; Drawing

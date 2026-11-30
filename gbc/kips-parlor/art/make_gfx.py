@@ -194,10 +194,17 @@ add('T_DOT', [
     '00000000',
     '00000000',
 ])
-add('T_HLINE', ['00000000'] * 3 + ['11111111'] * 2 + ['00000000'] * 3)
-add('T_VLINE', ['00011000'] * 8)
-add('T_HDASH', ['00000000'] * 3 + ['20202020', '02020202'] + ['00000000'] * 3)
-add('T_VDASH', ['00020000', '00002000'] * 4)
+# Dots and boxes lines. A drawn line is thick and solid: colour 1 (the player's
+# colour) with a darker edge (colour 2). A line nobody has drawn yet is only a
+# faint guide: two small dots per tile in colour 3 (dark brown on the field).
+add('T_HLINE', ['00000000'] * 2 + ['22222222', '11111111', '11111111', '22222222'] + ['00000000'] * 2)
+add('T_VLINE', ['00211200'] * 8)
+add('T_HDASH', ['00000000'] * 4 + ['00300300'] + ['00000000'] * 3)
+add('T_VDASH', ['00000000', '00000000', '00003000', '00000000', '00000000', '00003000', '00000000', '00000000'])
+# The bright bar that blinks over the free line under the Dots and boxes cursor
+# (sprites: colour 0 is see-through, 1 is the cursor's pale yellow, 2 its gold).
+add('T_HSEL', ['00000000', '22222222', '11111111', '11111111', '11111111', '11111111', '22222222', '00000000'])
+add('T_VSEL', ['02111120'] * 8)
 
 
 def encode(rows):

@@ -35,7 +35,11 @@ website and Kernelcade) still has the Checkers-only build until the owner approv
 - **Reversi:** D-pad moves the cursor, A places a disc on a lit square.
 - **Dots and boxes:** the cursor sits on a line. Left/right jumps to the next line of the same
   kind; up/down swaps between an across line and the up-and-down line beside it. A draws it.
-- **Four in a row:** left/right moves the disc over the columns, A drops it.
+  Free lines show as faint dotted guides, drawn lines are thick and solid in the drawer's colour,
+  and a bright blinking bar marks the free line under the cursor.
+- **Four in a row:** left/right moves the disc over the columns, A drops it. The disc falls as
+  a sprite, speeding up as it goes (gravity), then bounces a little when it lands. The Lab skips
+  the fall so test games stay quick.
 - **Start:** pause menu in every game.
 
 ## Kip, the computer player

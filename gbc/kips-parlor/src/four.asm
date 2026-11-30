@@ -32,6 +32,11 @@ wFMove:    db               ; the column being played
 wFRow:     db               ; the row it landed in
 wFLast:    db               ; the spot of the last disc (lit up), or NONE
 wFCount:   db               ; discs on the board
+; the falling disc (see FallUpdate)
+wFPos:     dw               ; its height on screen, in 1/16ths of a pixel
+wFVel:     db               ; its speed down (negative = going up), 1/16 pixel per frame
+wFStop:    dw               ; where it comes to rest, in 1/16ths of a pixel
+wFBounce:  db               ; how many times it has bounced
 ; RunAt working space
 wFSide:    db
 wFR0:      db
@@ -100,7 +105,7 @@ FourUpdate::
     ld hl, PhaseTable
     jp CallFromTable
 PhaseTable:
-    dw HumanTurn, KipTurn, RemoteTurn, POverUpdate, PPauseUpdate
+    dw HumanTurn, KipTurn, RemoteTurn, POverUpdate, PPauseUpdate, FallUpdate
 
 ; --- a player on this device: left/right picks the column, A drops ---
 HumanTurn:
@@ -170,7 +175,8 @@ RemoteTurn:
 ; ===========================================================================
 ; Making a move (the same for a player, Kip, or the link partner)
 
-; DropDisc: a = column (it has room). Drops the disc, then checks for a win.
+; DropDisc: a = column (it has room). Lets the disc go: it falls (FallUpdate),
+; then LandDisc puts it on the board and checks for a win.
 DropDisc:
     ld [wFMove], a
     ld b, a                 ; tell the link partner, if this side is ours
@@ -179,6 +185,173 @@ DropDisc:
     ld a, [wFMove]
     call ColumnRow
     ld [wFRow], a
+    ld a, [wMode]           ; the Lab plays at full speed: no falling
+    cp MODE_LAB
+    jp z, LandDisc
+    ; start the fall from where the waiting disc hangs (screen row 1), at rest
+    ld a, LOW(8 * 16)
+    ld [wFPos], a
+    ld a, HIGH(8 * 16)
+    ld [wFPos + 1], a
+    xor a
+    ld [wFVel], a
+    ld [wFBounce], a
+    ; it stops on its spot: screen row BOARD_Y + row * 2, 8 pixels per row
+    ld a, [wFRow]
+    add a
+    add BOARD_Y
+    ld l, a
+    ld h, 0
+    add hl, hl              ; * 8 pixels, * 16 sixteenths = * 128
+    add hl, hl
+    add hl, hl
+    add hl, hl
+    add hl, hl
+    add hl, hl
+    add hl, hl
+    ld a, l
+    ld [wFStop], a
+    ld a, h
+    ld [wFStop + 1], a
+    ld a, PH_WAIT
+    ld [wPPhase], a
+    call HideCursor
+    call DrawDropper        ; the waiting disc goes; the falling one takes over
+    jp ShowFalling
+
+; FallUpdate: every frame of the fall. The disc speeds up as it falls (a
+; little more speed each frame, like gravity) and bounces when it lands: each
+; bounce sends it back up at about a third of the speed, until it settles.
+DEF GRAVITY   EQU 5         ; 1/16ths of a pixel per frame, added every frame
+DEF TOP_SPEED EQU 96        ; at most 6 pixels per frame
+DEF MIN_BOUNCE EQU 30       ; slower than this when it lands: it just stops
+FallUpdate:
+    ld a, [wFVel]           ; speed up (if it's going up, this slows it down)
+    add GRAVITY
+    bit 7, a
+    jr nz, .speedOk         ; still going up
+    cp TOP_SPEED
+    jr c, .speedOk
+    ld a, TOP_SPEED
+.speedOk
+    ld [wFVel], a
+    ld e, a                 ; de = the speed, sign-extended to 16 bits
+    ld d, 0
+    bit 7, e
+    jr z, .down
+    dec d
+.down
+    ld a, [wFPos]
+    ld l, a
+    ld a, [wFPos + 1]
+    ld h, a
+    add hl, de
+    ; reached its spot? (only counts on the way down)
+    bit 7, d
+    jr nz, .store
+    ld a, [wFStop]
+    ld e, a
+    ld a, [wFStop + 1]
+    ld d, a
+    ld a, l                 ; carry clear when hl >= de
+    sub e
+    ld a, h
+    sbc d
+    jr c, .store
+    ld h, d                 ; landed: sit exactly on the spot
+    ld l, e
+    ld a, [wFVel]
+    cp MIN_BOUNCE
+    jr c, .settled
+    ld b, a                 ; bounce back up at speed / 4 + speed / 16
+    srl a
+    srl a
+    ld c, a
+    ld a, b
+    swap a
+    and $0F
+    add c
+    cpl                     ; negative = going up
+    inc a
+    ld [wFVel], a
+    ld a, SFX_MOVE          ; a knock each time it hits
+    call PlaySfx
+    ld a, [wFBounce]
+    inc a
+    ld [wFBounce], a
+.store
+    ld a, l
+    ld [wFPos], a
+    ld a, h
+    ld [wFPos + 1], a
+    jr ShowFalling
+.settled
+    call HideCursor         ; the disc sprites go; LandDisc draws it on the board
+    ld a, [wFBounce]
+    and a
+    jr nz, LandQuiet        ; it already knocked when it first landed
+    jr LandDisc
+
+; ShowFalling: the falling disc as four sprites (0-3, the cursor's), over its
+; column at height wFPos / 16.
+ShowFalling:
+    ld a, [wFPos]
+    ld l, a
+    ld a, [wFPos + 1]
+    ld h, a
+    add hl, hl              ; / 16: shift left 4 and keep the high byte
+    add hl, hl
+    add hl, hl
+    add hl, hl
+    ld c, h                 ; c = y in pixels
+    ld a, [wFMove]
+    add a
+    add BOARD_X
+    add a                   ; * 8 pixels
+    add a
+    add a
+    ld b, a                 ; b = x in pixels
+    ld a, [wPTurn]
+    cp RED
+    ld a, OBJ_RED
+    jr z, .pal
+    ld a, OBJ_GOLD
+.pal
+    ld [wFSq], a            ; borrowed: the sprites' palette
+    ld e, 0
+    ld d, T_MAN
+.sprite
+    push bc
+    push de
+    bit 0, e                ; right-hand half: 8 pixels further right
+    jr z, .left
+    ld a, b
+    add 8
+    ld b, a
+.left
+    bit 1, e                ; bottom half: 8 pixels further down
+    jr z, .top
+    ld a, c
+    add 8
+    ld c, a
+.top
+    ld a, [wFSq]
+    call SetSprite
+    pop de
+    pop bc
+    inc d
+    inc e
+    ld a, e
+    cp 4
+    jr nz, .sprite
+    ret
+
+; LandDisc: the disc is on its spot. Put it on the board, then check for a win.
+LandDisc:
+    ld a, SFX_MOVE
+    call PlaySfx
+LandQuiet:
+    ld a, [wFRow]
     ld b, a
     ld a, [wFMove]
     ld c, a
@@ -190,8 +363,6 @@ DropDisc:
     ld [hl], a
     ld hl, wFCount
     inc [hl]
-    ld a, SFX_MOVE
-    call PlaySfx
     ; four in a line? (this pass also lights up the winning discs)
     ld a, 1
     ld [wFMarking], a
