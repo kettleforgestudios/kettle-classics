@@ -56,9 +56,9 @@ PlayQueue1:
     ld a, [wResult]
     and a
     ld hl, TuneLose
-    jr z, StartTune
+    jp z, StartTune
     ld hl, TuneWin
-    jr StartTune
+    jp StartTune
 
 ; PlayQueue2: sounds from wSfxQueue2.
 PlayQueue2:
@@ -86,7 +86,14 @@ PlayQueue2:
     bit SFX2B_POP, b
     ld hl, TunePop
     call nz, StartTune
-    ret
+    ; A big clear: a low rumble under the shake, and the big fanfare (it
+    ; replaces the usual "cleared" tune, which started earlier this frame).
+    bit SFX2B_BIG, b
+    ret z
+    ld hl, SfxRumble
+    call PlayNoise
+    ld hl, TuneBig
+    jr StartTune
 
 ; UpdateTune: step the tune on channel 2: count down this note, then start the
 ; next one.
@@ -257,12 +264,13 @@ UpdateMusic:
 SfxStart:   db $15, $80, $F2, $00, $86   ; pitch rises quickly
 SfxPause:   db $00, $80, $A1, $83, $87   ; short high blip
 SfxTired:   db $1D, $80, $A3, $00, $87   ; pitch falls: "phew"
-SfxWilt:    db $2F, $40, $C4, $40, $86   ; slow low droop
+SfxWilt:    db $3F, $40, $C5, $80, $86   ; slow sad droop that keeps sliding down
 SfxCaw:     db $2B, $00, $C2, $00, $85   ; thin, harsh, falling: "caw"
 SfxMenu:    db $00, $80, $81, $C0, $87   ; tiny tick
 ;                len   envel texture start
-SfxSplash:  db $00, $41, $24, $80        ; quiet short hiss
-SfxFlood:   db $00, $F5, $46, $80        ; loud long splash
+SfxSplash:  db $00, $51, $12, $80        ; a short bright "plip" as a drop lands
+SfxFlood:   db $00, $F6, $57, $80        ; a deep, gurgling slosh that fades slowly
+SfxRumble:  db $00, $F4, $72, $80        ; low rumble for the screen shake
 SfxScare:   db $00, $A2, $35, $80        ; wings flapping away
 SfxPop:     db $00, $F1, $20, $80        ; POP!
 
@@ -272,10 +280,21 @@ SfxPop:     db $00, $F1, $20, $80        ; POP!
 MACRO NOTE
     db LOW(\1), HIGH(\1), \2
 ENDM
-TuneSprout:
+TuneSprout:                 ; a quick happy "boing" upward
+    NOTE SQ_C5, 3
+    NOTE SQ_E5, 3
+    NOTE SQ_G5, 3
+    NOTE SQ_C6, 10
+    db 0, 0, 0
+TuneBig:                    ; big clear: a bright run up and a long high note
+    NOTE SQ_C5, 4
     NOTE SQ_E5, 4
     NOTE SQ_G5, 4
-    NOTE SQ_C6, 10
+    NOTE SQ_C6, 4
+    NOTE SQ_E6, 4
+    NOTE SQ_G6, 6
+    NOTE SQ_E6, 4
+    NOTE SQ_C7, 24
     db 0, 0, 0
 TuneWin:
     NOTE SQ_C5, 7

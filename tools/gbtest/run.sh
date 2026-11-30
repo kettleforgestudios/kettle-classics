@@ -119,8 +119,9 @@ run 420 \
   "expect:410:$(seed 0 1):08" "expectnot:410:$(seed 4 1):08" \
   "shot:410:$out/kernel-drop-puddles.ppm"
 
-echo "== Run 6: Endless mode; game over keeps the high score"
-run 320 \
+echo "== Run 6: Endless mode; game over keeps the high score (saved to the cartridge)"
+rm -f "$out/kernel-drop.sav"   # start from a blank save chip
+run 320 "battery:$out/kernel-drop.sav" \
   "press:210:D:2" "press:220:T:2" \
   "expect:225:$(addr wMode):01" "expect:225:$(addr wSeedCount):06" "expect:225:$(addr wStage):00" \
   "press:235:T:2" \
@@ -131,6 +132,10 @@ run 320 \
   "press:280:T:2" \
   "expect:285:$(addr wGameState):00" "expect:285:$(addr wHiScore):12" \
   "shot:300:$out/kernel-drop-hiscore.ppm"
+
+echo "== Run 6b: switch on again: the high score comes back from the save"
+run 210 "battery:$out/kernel-drop.sav" \
+  "expect:200:$(addr wHiScore):12" "expect:200:$(addr wGameState):00"
 
 echo "== Run 7: Lab mode (hold Select, press Start), every page"
 run 450 \
@@ -154,6 +159,15 @@ run 225 \
   "poke:220:$(seed 3):02" "poke:220:$(seed 4):02" \
   "poke:220:$(addr wSprouted):03" \
   "expect:225:$(addr wGameOver):01" "expect:225:$(addr wResult):01"
+
+echo "== Run 8b: every seed sprouts: big clear shakes the screen"
+run 250 \
+  "press:200:T:2" "press:210:T:2" \
+  "poke:220:$(seed 0):01" "poke:220:$(seed 1):01" "poke:220:$(seed 2):01" \
+  "poke:220:$(seed 3):01" "poke:220:$(seed 4):01" \
+  "poke:220:$(addr wSprouted):05" \
+  "expect:225:$(addr wResult):01" "expectnot:225:$(addr wShake):00" \
+  "shot:226:$out/kernel-drop-shake.ppm" "expect:248:$(addr wShake):00"
 
 for ppm in "$out"/*.ppm; do
   python3 "$here/ppm2png.py" "$ppm" "${ppm%.ppm}.png" 3

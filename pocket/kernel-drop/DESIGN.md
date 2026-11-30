@@ -9,6 +9,10 @@ are placeholders.
 Status (Nov 22 2026): **complete (version 1.0 candidate)**. Build steps 1-7 are done; step 8
 (polish) has had a first pass. Bundled into Kernelcade (Nov 22 2026, from f1458ab); the only thing
 left is a play-test on the Nova for difficulty.
+Nov 30 2026 on `dev` (not yet pushed): raindrops fall with gravity (start slow, speed up), a
+big clear (every seed sprouted, or Kip's seed) shakes the screen with a rumble and a bigger
+fanfare, new splash, flood and wilt sounds, and the high score is saved on the cartridge.
+Still a Pocket (DMG) game: no Pocket Color features.
 What's in:
 - **Story mode:** 6 stages. 1 First Rain (5 widely spaced normal seeds with wider hit areas), 2 Sunny Day (sun, thirsty seeds),
   3 Windy (wind, delicate seeds), 4 Crows, 5 Puddles (+ sun), 6 Kip Seed (sun + wind +
@@ -16,7 +20,7 @@ What's in:
   Clear = 3 of 5 in First Rain, then 4 of 6 (and Kip's seed on stage 6); a failed stage is retried.
   The ending shows Kip sprouting, the Chapter 2 code and the score.
 - **Endless mode:** random seed types; twists unlock over stages 2-5, then mix randomly;
-  the soil dries faster each stage. Game over keeps the high score (until power off).
+  the soil dries faster each stage. Game over keeps the high score, saved on the cartridge so it survives power-off.
 - **Seed types:** normal (zone 24-47), thirsty (32-55, dries twice as fast), delicate (16-31,
   floods in 1.5 s), Kip (24-39). Each type has its own picture and gauge ticks.
 - **Twists:** sun (out 5 s / away 5 s, soil dries twice as fast; sun shows top-right),
@@ -105,8 +109,11 @@ The final stage's Kip seed is the middle-right plot (seed 4 of 6, under the clou
 
 - **Tools (decided Nov 22 2026): RGBDS assembly** (MIT; already used for Kernelcade's boot
   ROMs). Written with plain-English comments so the owner can learn from it.
-- **Cartridge:** plain 32 KB ROM, no mapper (MBC) unless we run out of space. High scores
-  in battery-backed RAM can come later (would need an MBC with RAM).
+- **Cartridge:** 32 KB ROM with an MBC1 chip and 8 KB of battery-backed RAM, used only for the
+  high score (`src/save.asm`: "KDHS" + score + a check byte; a blank or scrambled chip just
+  starts the high score at 0). The RAM is switched on only while it's read or written.
+  Emulators and Kernelcade keep it in a .sav file. Header bytes $147/$149 are set in
+  main.asm, so the build still uses only `rgbfix -f hg`.
 - **Goal (owner, Nov 22 2026): a hardware-accurate ROM, but it does NOT need to run on a
   real Game Boy.** Follow the real hardware's rules so it behaves like a genuine cartridge
   (and is a fair test of Kernelcade's emulation):
@@ -140,7 +147,6 @@ The final stage's Kip seed is the middle-right plot (seed 4 of 6, under the clou
 - ~~Cloud water?~~ Unlimited with a short cooldown (keep the first game relaxing).
 - Final names: game title, mascot ("Kip" is a placeholder).
 - Chapter 2 unlock code (placeholder "SILK-KIP-2") and how Kernelcade checks it.
-- High scores that survive power-off (needs a cartridge with battery RAM).
 - Shared-repo name.
 
 ## Shared across all the original games (owner, Nov 22 2026)

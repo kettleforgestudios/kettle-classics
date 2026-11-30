@@ -16,7 +16,7 @@ kernel-drop.gb: $(OBJS)
 
 # main.asm pulls in the other .asm files with INCLUDE, so any change rebuilds it.
 build/main.o: ASM_FLAGS = $(if $(KERNEL_DROP_BUILD),-D KERNEL_DROP_BUILD=$(KERNEL_DROP_BUILD))
-build/main.o: src/main.asm src/title.asm src/play.asm src/sound.asm src/lab.asm \
+build/main.o: src/main.asm src/title.asm src/play.asm src/sound.asm src/lab.asm src/save.asm \
               src/hardware.inc src/charmap.inc src/notes.inc build/build-number
 
 build/%.o: src/%.asm src/hardware.inc src/charmap.inc

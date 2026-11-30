@@ -48,7 +48,7 @@ DrawTitleScreen:
     ld c, 4
     ld de, TextPressStart
     call PrintAt
-    ; "HI 00000": best score since the game was switched on
+    ; "HI 00000": best score ever (kept on the cartridge)
     ld b, 16
     ld c, 6
     ld de, TextHi
@@ -167,6 +167,7 @@ UpdateHiScore:
     ld [wHiScore], a
     ld a, [wScore + 1]
     ld [wHiScore + 1], a
+    jp SaveHiScore          ; keep it on the cartridge too (save.asm)
 .no
     ret
 

@@ -555,6 +555,20 @@ SpawnDrop:
     jr nz, .find
     ret                     ; all 8 drops are in the air
 .found
+    ; Its speed starts slow (and its leftover fraction at 0). Slot number =
+    ; MAX_DROPS - b, the same way MoveDrops counts.
+    push hl
+    ld a, MAX_DROPS
+    sub b
+    ld e, a
+    ld d, 0
+    ld hl, wDropSpeed
+    add hl, de
+    ld [hl], DROP_START
+    ld hl, wDropFrac
+    add hl, de
+    ld [hl], 0
+    pop hl
     ; Y: just under the cloud.
     ld a, [wCloudY]
     add a, 12
@@ -594,7 +608,9 @@ MoveDrops:
     ld a, [hl]
     and a
     jr z, .next             ; unused slot
-    add a, DROP_SPEED
+    call FallStep           ; e = whole pixels to fall this frame
+    ld a, [hl]
+    add a, e
     ld [hl], a
     call DropWind
     call DropHitsCrow
@@ -621,6 +637,41 @@ MoveDrops:
     jr nz, .loop
     ld a, c
     ld [wActiveDrops], a
+    ret
+
+; FallStep: hl = a drop, b = MAX_DROPS - its slot number (as in MoveDrops).
+; Speeds the drop up a little (gravity), adds its speed to its leftover
+; fraction, and returns e = the whole pixels it falls this frame (the rest is
+; kept for next frame). Keeps b, c and hl.
+FallStep:
+    push hl
+    push bc
+    ld a, MAX_DROPS
+    sub b
+    ld c, a
+    ld b, 0
+    ld hl, wDropSpeed
+    add hl, bc
+    ld a, [hl]
+    cp DROP_TOP
+    jr nc, .topSpeed
+    add a, DROP_GRAVITY
+    ld [hl], a
+.topSpeed
+    ld e, a                 ; e = speed in 1/16ths
+    ld hl, wDropFrac
+    add hl, bc
+    ld a, [hl]
+    add a, e                ; leftover + speed (at most 15 + 64, no overflow)
+    ld e, a
+    and $0F
+    ld [hl], a              ; keep what's under a whole pixel
+    ld a, e
+    swap a                  ; divide by 16...
+    and $0F                 ; ...= whole pixels
+    ld e, a
+    pop bc
+    pop hl
     ret
 
 ; DropWind: hl = a drop. Every 4th frame the wind pushes it 1 pixel sideways,
@@ -1287,6 +1338,7 @@ FinishRound:
     jr nz, .failed
     ld a, 1
     ld [wResult], a
+    call BigClear           ; Kip's seed sprouted: shake and cheer
     ld de, TextKipSprouted
     jr .show
 .cleared
@@ -1300,6 +1352,7 @@ FinishRound:
     jr nz, .show
     ld a, 5                 ; all active plots: 50 bonus points
     call AddScore
+    call BigClear           ; every seed sprouted: shake and cheer
     ld de, TextAllSprouted
     jr .show
 .failed
@@ -1313,6 +1366,14 @@ FinishRound:
     ld de, TextPressStart12
     call SetMessage2
     QUEUE_SFX SFXB_RESULT
+    ret
+
+; BigClear: a big clear (every seed sprouted, or Kip's seed): the screen
+; shakes and a bigger fanfare plays instead of the usual "cleared" tune.
+BigClear:
+    ld a, SHAKE_TIME
+    ld [wShake], a
+    QUEUE_SFX2 SFX2B_BIG
     ret
 
 ; BuildSeedTiles: work out which tiles each seed needs (number, gauge, seed

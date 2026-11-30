@@ -47,7 +47,11 @@ DEF CLOUD_START_Y EQU 32
 DEF SOIL_ROW    EQU 16     ; soil starts at background row 16 (= pixel 128)
 DEF SOIL_Y      EQU SOIL_ROW * 8
 DEF MAX_DROPS   EQU 8      ; up to 8 drops in the air at once
-DEF DROP_SPEED  EQU 2      ; pixels per frame
+; Drops fall with a little gravity: they start slowly and speed up, which looks
+; smoother than a fixed speed. Speeds are in 1/16ths of a pixel per frame.
+DEF DROP_START    EQU 16   ; 1 pixel per frame when a drop leaves the cloud
+DEF DROP_GRAVITY  EQU 1    ; +1/16 pixel per frame, every frame
+DEF DROP_TOP      EQU 64   ; never faster than 4 pixels per frame
 DEF A_DELAY     EQU 8      ; frames between single drops (A)
 DEF POUR_EVERY  EQU 4      ; while pouring (B), one drop every 4 frames
 DEF POUR_LIMIT  EQU 48     ; pour this many frames in a row...
@@ -135,6 +139,7 @@ DEF SFX2B_SCARE EQU 1      ; crow splashed     (channel 4: flutter)
 DEF SFX2B_KIP   EQU 2      ; Kip's motif       (channel 2: Kip's "voice")
 DEF SFX2B_POP   EQU 3      ; the POP jingle    (channel 4 pop + channel 2)
 DEF SFX2B_MENU  EQU 4      ; menu move         (channel 1: tick)
+DEF SFX2B_BIG   EQU 5      ; a big clear       (channel 4 rumble + channel 2 fanfare)
 
 ; QUEUE_SFX SFXB_xxx / QUEUE_SFX2 SFX2B_xxx: ask for a sound. Keeps every
 ; register (even a and flags) so it can be dropped into the middle of any routine.
@@ -197,6 +202,8 @@ wPourTimer::   db  ; how long B has been held (while pouring)
 wTiredTimer::  db  ; > 0 while the cloud rests after a long pour
 wActiveDrops:: db  ; how many drops are in the air (tests read this)
 wDrops::       ds MAX_DROPS * 2  ; each drop = Y, X (Y = 0 means unused)
+wDropSpeed::   ds MAX_DROPS      ; each drop's falling speed (1/16 pixel per frame)
+wDropFrac::    ds MAX_DROPS      ; each drop's leftover 1/16ths of a pixel
 wSeeds::       ds NUM_SEEDS * SEED_SIZE ; 6 seeds x 8 bytes
 wGameOver::    db  ; 1 = every seed is done (result showing)
 wSprouted::    db  ; how many seeds sprouted
@@ -237,7 +244,8 @@ wSeedCount::   db  ; active plots in this round
 wStageDry::    db  ; frames between dryings in this stage
 wKipSeed::     db  ; which seed is Kip's ($FF = none)
 wScore::       dw  ; score / 10, as 4 decimal digits (BCD: low byte first)
-wHiScore::     dw  ; best score since power-on (same format)
+wHiScore::     dw  ; best score ever: kept on the cartridge (see save.asm)
+wShake::       db  ; frames of screen shake left (0 = still)
 wTmpLow::      db  ; the seed type being worked on: zone low,
 wTmpHigh::     db  ;   zone high,
 wTmpDryAmt::   db  ;   water lost per drying,
@@ -281,6 +289,12 @@ hOAMDMA::      ds 10      ; size of OAMDMARoutine (checked below)
 SECTION "Header", ROM0[$100]
     nop
     jp Start
+    ds $147 - @, 0
+    ; Cartridge type and save RAM size. We set these here, not with rgbfix,
+    ; so the build keeps using only "rgbfix -f hg" (title and checksums).
+    db $03                  ; $147: MBC1 + RAM + BATTERY (keeps the high score)
+    db $00                  ; $148: ROM size 32 KB
+    db $02                  ; $149: save RAM size 8 KB
     ds $150 - @, 0
 
 ; The VBlank interrupt: runs once per frame, right after the screen is drawn.
@@ -318,6 +332,7 @@ Start:
     ld bc, wStateEnd - wBootMarker
     xor a
     call MemFill
+    call LoadHiScore        ; best score from the cartridge (save.asm)
     ld a, $5A               ; any starting value except 0
     ld [wRandom], a
     ld a, $C3
@@ -395,6 +410,7 @@ CallHL:
 ; tiles change every frame, so they go last and the rare jobs go first.
 ; =============================================================================
 VBlankJobs:
+    call ShakeScreen        ; first, while it's still early in VBlank
     ld a, [wMsgDirty]
     and a
     jr z, .msg2
@@ -436,6 +452,43 @@ VBlankJobs:
     call RoomInVBlank
     ret c
     jp CopySeedTiles
+
+; ShakeScreen: a big clear shakes the screen for a moment. The background is
+; nudged with the scroll registers, using ShakeTable (biggest nudges first,
+; dying away). The Lab scrolls the screen itself, so it's left alone there.
+ShakeScreen:
+    ld a, [wGameState]
+    cp STATE_LAB
+    ret z
+    ld a, [wShake]
+    and a
+    jr z, .still
+    dec a
+    ld [wShake], a
+    ld hl, ShakeTable
+    add a, a                ; 2 bytes per step: Y, X
+    ADD_A_TO_HL
+    ld a, [hli]
+    ldh [rSCY], a
+    ld a, [hl]
+    ldh [rSCX], a
+    ret
+.still
+    xor a
+    ldh [rSCY], a
+    ldh [rSCX], a
+    ret
+
+; Y and X nudges, read from the end backwards (the last pair is used first).
+; A negative nudge ($FF = -1) shows the bottom edge of the map at the top for a
+; moment, which is how a shake looks on real hardware too.
+DEF SHAKE_TIME EQU 20
+ShakeTable:
+    db 0, 0,    0, 0,    1, 0,    0, 0,    $FF, 0
+    db 1, 1,    0, 0,    $FF, $FF, 1, 0,   0, 1
+    db $FE, 0,  2, $FF,  0, 1,    $FE, $FF, 2, 0
+    db 0, $FE,  $FD, 1,  3, 0,    0, 2,    $FD, $FE
+    ASSERT @ - ShakeTable == SHAKE_TIME * 2
 
 ; RoomInVBlank: carry clear = still early in VBlank (lines 144-148): safe to
 ; start a job. Carry set = too late, wait for the next frame.
@@ -857,3 +910,4 @@ INCLUDE "title.asm"
 INCLUDE "play.asm"
 INCLUDE "sound.asm"
 INCLUDE "lab.asm"
+INCLUDE "save.asm"

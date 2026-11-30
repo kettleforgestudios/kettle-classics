@@ -13,6 +13,9 @@
 //   poke:<frame>:<addr hex>:<byte hex>    write a byte into memory after <frame>
 //                                     (lets a test jump ahead, e.g. to a later stage)
 //   wav:<file.wav>                    record the game's sound to a WAV file
+//   battery:<file.sav>                the cartridge's battery-backed save RAM:
+//                                     loaded at power-on if the file exists,
+//                                     written back when the run ends
 // Exit code 0 = all expectations passed.
 #include "gb.h"
 #include <stdio.h>
@@ -112,9 +115,16 @@ int main(int argc, char **argv) {
     GB_load_rom_from_buffer(gb, rom, romSize);
     GB_reset(gb);
 
-    const char *wavPath = NULL;
+    const char *wavPath = NULL, *savPath = NULL;
     for (int i = 4; i < argc; i++) {
         if (strncmp(argv[i], "wav:", 4) == 0) wavPath = argv[i] + 4;
+        if (strncmp(argv[i], "battery:", 8) == 0) savPath = argv[i] + 8;
+    }
+    // A save file from an earlier run: like turning the Pocket on again with
+    // the same cartridge in it. (No file yet = a brand-new cartridge.)
+    if (savPath) {
+        FILE *f = fopen(savPath, "rb");
+        if (f) { fclose(f); GB_load_battery(gb, savPath); }
     }
     if (wavPath) {
         GB_set_sample_rate(gb, SAMPLE_RATE);
@@ -154,6 +164,10 @@ int main(int argc, char **argv) {
                 failures += !ok;
             }
         }
+    }
+    if (savPath && GB_save_battery(gb, savPath) < 0) {
+        printf("could not write %s\n", savPath);
+        failures++;
     }
     if (wavPath) {
         saveWav(wavPath);
