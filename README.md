@@ -20,11 +20,27 @@ hidden Lab mode for testing. The built games are bundled in Kernelcade as built-
 
 Same setup as Kernelcade's Dev and Main (owner's choice, Nov 29 2026).
 
-- **dev:** all new work lands here. Every push builds test ROMs of every game and saves
-  them as downloadable artifacts on the GitHub Actions run.
-- **main:** only what the owner approves gets merged from dev. A push to main also publishes
-  the `kernel-drop-latest` and `kips-parlor-latest` releases, which the website and
-  Kernelcade pick up automatically.
+- **dev:** all new work lands here. Every push builds and tests every game and publishes
+  the `kernel-drop-dev`, `kips-parlor-dev` and `fields-of-silk-dev` releases.
+- **main:** only what the owner approves gets merged from dev. A push to main publishes the
+  `<game>-latest` releases, which Kernelcade Main uses.
+
+### Push rule (owner's rule, Nov 30 2026)
+
+Work is committed locally on dev and only pushed when the owner says "push". A push goes to
+all three places at once:
+
+1. **GitHub dev:** CI builds and tests every game and publishes the `<game>-dev` releases.
+2. **The website's games** (kettleforgestudios.com): its sync workflows take the `-dev` builds.
+3. **Kernelcade Dev:** its dev build takes the `-dev` builds (Kernelcade Main keeps `-latest`).
+
+When CI passes, its `downstream` job starts the website syncs and a Kernelcade dev build right
+away. That needs the repository secret `DOWNSTREAM_TOKEN`: a fine-grained token with
+"Actions: read and write" on `kettleforgestudios.github.io` and `kernelcade`. Until it exists,
+whoever pushed starts those workflows by hand after CI passes: on the website, *Sync Kernel
+Drop*, *Sync Kip's Parlor* and *Sync Fields of Silk*; on Kernelcade, *build-apk* on `dev`.
+
+`main` stays approved-only: nothing here merges or pushes to `main`.
 
 ## Layout
 

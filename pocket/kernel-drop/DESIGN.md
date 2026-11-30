@@ -1,6 +1,8 @@
 # Kernel Drop: design doc (draft)
 
-Original Kettle Forge Studios game for the **Pocket** (Game Boy) system. Chapter 1 of the
+Original Kettle Forge Studios game for the **Pocket** (Game Boy) system. It stays a Pocket
+(original Game Boy, DMG) game on purpose (owner's rule, Nov 30 2026): no Pocket Color version,
+no GBC-only features. Chapter 1 of the
 kernel's journey (seed → field → harvest → silo → kettle → POP). Working titles and names
 are placeholders.
 

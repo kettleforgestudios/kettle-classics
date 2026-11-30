@@ -2,13 +2,15 @@ name: Build and test
 
 on:
   push:
-    # dev: test builds (artifacts only). main: approved builds, also published as releases.
+    # dev: test builds, published as the "<game>-dev" releases (the website and
+    # Kernelcade Dev use these). main: approved builds, published as "<game>-latest"
+    # (Kernelcade Main uses these).
     branches: [main, dev]
   pull_request:
   workflow_dispatch:
 
 permissions:
-  contents: write   # to publish the "kernel-drop-latest" and "kips-parlor-latest" downloads
+  contents: write   # to publish the "<game>-latest" and "<game>-dev" downloads
 
 concurrency:
   group: build-${{ github.ref }}
@@ -91,33 +93,30 @@ jobs:
             gbc/kips-parlor/kips-parlor.gbc
             build/test/parlor-*.png
 
-      - name: Publish latest download
-        if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+      # Publish the ROMs as downloads: "<game>-dev" for a dev push, "<game>-latest"
+      # for a main push. Each tag is replaced every time, so it always has the newest.
+      - name: Publish Kernel Drop and Kip's Parlor downloads
+        if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/dev')
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          CHANNEL: ${{ github.ref == 'refs/heads/main' && 'latest' || 'dev' }}
+          BRANCH: ${{ github.ref_name }}
         run: |
-          cp pocket/kernel-drop/kernel-drop.gb "kernel-drop-build-${{ github.run_number }}.gb"
-          gh release delete kernel-drop-latest --cleanup-tag --yes 2>/dev/null || true
-          gh release create kernel-drop-latest \
-            "kernel-drop-build-${{ github.run_number }}.gb" \
-            build/test/kernel-drop-title.png \
-            --title "Kernel Drop (latest build ${{ github.run_number }})" \
-            --notes "Built from ${{ github.sha }}. Original Kettle Forge Studios game for Pocket. Runs in Kernelcade and emulators that skip the boot ROM." \
+          set -euo pipefail
+          n=${{ github.run_number }}
+          cp pocket/kernel-drop/kernel-drop.gb "kernel-drop-build-$n.gb"
+          gh release delete "kernel-drop-$CHANNEL" --cleanup-tag --yes 2>/dev/null || true
+          gh release create "kernel-drop-$CHANNEL" --target "${{ github.sha }}" \
+            "kernel-drop-build-$n.gb" build/test/kernel-drop-title.png \
+            --title "Kernel Drop ($BRANCH build $n)" \
+            --notes "Built from ${{ github.sha }} on $BRANCH. Original Kettle Forge Studios game for Pocket. Runs in Kernelcade and emulators that skip the boot ROM." \
             --prerelease
-
-      # Same idea for Kip's Parlor: the website and Kernelcade pick up "kips-parlor-latest".
-      - name: Publish latest Kip's Parlor download
-        if: github.ref == 'refs/heads/main' && github.event_name == 'push'
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          cp gbc/kips-parlor/kips-parlor.gbc "kips-parlor-build-${{ github.run_number }}.gbc"
-          gh release delete kips-parlor-latest --cleanup-tag --yes 2>/dev/null || true
-          gh release create kips-parlor-latest \
-            "kips-parlor-build-${{ github.run_number }}.gbc" \
-            build/test/parlor-title.png \
-            --title "Kip's Parlor (latest build ${{ github.run_number }})" \
-            --notes "Built from ${{ github.sha }}. Original Kettle Forge Studios game for GBC. Runs in Kernelcade and emulators that skip the boot ROM." \
+          cp gbc/kips-parlor/kips-parlor.gbc "kips-parlor-build-$n.gbc"
+          gh release delete "kips-parlor-$CHANNEL" --cleanup-tag --yes 2>/dev/null || true
+          gh release create "kips-parlor-$CHANNEL" --target "${{ github.sha }}" \
+            "kips-parlor-build-$n.gbc" build/test/parlor-title.png \
+            --title "Kip's Parlor ($BRANCH build $n)" \
+            --notes "Built from ${{ github.sha }} on $BRANCH. Original Kettle Forge Studios game for Pocket Color. Runs in Kernelcade and emulators that skip the boot ROM." \
             --prerelease
 
   eight-bit:
@@ -132,3 +131,44 @@ jobs:
         with:
           name: fields-of-silk-nes-alpha-${{ github.run_number }}
           path: 8-bit/fields-of-silk/fields-of-silk.nes
+      - name: Publish Fields of Silk download
+        if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/dev')
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          CHANNEL: ${{ github.ref == 'refs/heads/main' && 'latest' || 'dev' }}
+          BRANCH: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          n=${{ github.run_number }}
+          cp 8-bit/fields-of-silk/fields-of-silk.nes "fields-of-silk-build-$n.nes"
+          gh release delete "fields-of-silk-$CHANNEL" --cleanup-tag --yes 2>/dev/null || true
+          gh release create "fields-of-silk-$CHANNEL" --target "${{ github.sha }}" \
+            "fields-of-silk-build-$n.nes" \
+            --title "Fields of Silk ($BRANCH build $n)" \
+            --notes "Built from ${{ github.sha }} on $BRANCH. Original Kettle Forge Studios game for 8-Bit." \
+            --prerelease
+
+  # The push rule: once a dev build has passed and been published, update the
+  # website's games and Kernelcade Dev straight away (no waiting for the hourly
+  # sync). Starting another repository's workflow needs a token with "Actions:
+  # read and write" on kettleforgestudios.github.io and kernelcade, saved here as
+  # the secret DOWNSTREAM_TOKEN. Without it this job just says so; then whoever
+  # pushed starts those workflows by hand (see README "Push rule").
+  downstream:
+    needs: [pocket, eight-bit]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/dev'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Start the website syncs and a Kernelcade Dev build
+        env:
+          GH_TOKEN: ${{ secrets.DOWNSTREAM_TOKEN }}
+        run: |
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::notice::No DOWNSTREAM_TOKEN secret yet: start the website syncs and Kernelcade's dev build by hand."
+            exit 0
+          fi
+          site=kettleforgestudios/kettleforgestudios.github.io
+          for wf in sync-kernel-drop.yml sync-kips-parlor.yml sync-fields-of-silk.yml; do
+            gh workflow run "$wf" -R "$site" --ref main
+          done
+          gh workflow run build-apk.yml -R kettleforgestudios/kernelcade --ref dev
