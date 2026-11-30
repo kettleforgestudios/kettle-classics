@@ -30,6 +30,8 @@ u8 flood(void);
 static u8 x, y, bx, by, lives, paused, won, contrast, tick, age, row;
 static u8 anchorX, anchorY, armed, lengthLo, lengthHi, buttons, pressed;
 static u8 phase, fromX, fromY;
+static u8 heading, seed;   /* the weevil's direction (0-3, as dx/dy) and random number state */
+static u8 follow, followDist, still;  /* wall-hugging steps left, distance when it started, steps without moving */
 static u16 remaining;
 u8 hud[19];
 u16 rowAddress;
@@ -87,6 +89,9 @@ static void resetField(void) {
     lives = 3;
     paused = won = contrast = row = tick = 0;
     remaining = (W-2)*(H-2);
+    heading = 1;
+    follow = still = 0;
+    if (!seed) seed = 0x5a;
     clearTrail();
 }
 static void capture(void) {
@@ -183,20 +188,92 @@ static u8 bugStep(u8 nx, u8 ny) {
     bx = nx; by = ny;
     return 1;
 }
+/* A random number 0-255: an 8-bit shift register that visits every value but 0. */
+static u8 rnd(void) {
+    seed = (seed & 1) ? (seed >> 1) ^ 0xb8 : seed >> 1;
+    return seed;
+}
+/* Try one step in direction dir. If the weevil moved (or cut the silk), it
+   keeps that direction as its heading. Returns 1 if it did. */
+static u8 tryDir(u8 dir) {
+    if (!bugStep(bx + dx[dir], by + dy[dir])) return 0;
+    heading = dir;
+    return 1;
+}
+/* Try all four directions, starting from a random one. The weevil only stays
+   put when every side is closed in. */
+static void anyDir(void) {
+    u8 i, dir = rnd() & 3;
+    for (i = 0; i < 4; ++i, dir = (dir + 1) & 3)
+        if (tryDir(dir)) return;
+}
+/* Turning on screen (y grows downward): which way is a right or left turn
+   from each direction 0-3 (right, left, down, up). */
+static const u8 turnRight[] = {2, 3, 1, 0};
+static const u8 turnLeft[] = {3, 2, 0, 1};
+/* Hunting: head for the start of the strand along whichever way is farther,
+   then the other way. When both of those are blocked by corn, the weevil
+   hugs the wall with the corn on its right-hand side (like walking a maze
+   with one hand on the wall) until it is closer than when it started and
+   the way ahead is open again. That gets it out of dead ends and cups of
+   corn instead of pushing against them forever. */
+static void hunt(void) {
+    u8 toward, other, distX, distY, dist;
+    distX = bx < anchorX ? anchorX - bx : bx - anchorX;
+    distY = by < anchorY ? anchorY - by : by - anchorY;
+    dist = distX + distY;
+    if (distX >= distY) {
+        toward = bx < anchorX ? 0 : 1;
+        other = distY ? (by < anchorY ? 2 : 3) : 0xff;
+    } else {
+        toward = by < anchorY ? 2 : 3;
+        other = distX ? (bx < anchorX ? 0 : 1) : 0xff;
+    }
+    if (follow) {
+        --follow;
+        /* Closer than when it began hugging, and the straight way is open? */
+        if (dist < followDist && tryDir(toward)) { follow = 0; return; }
+        /* Right hand on the wall: right turn, straight, left turn, back. */
+        if (tryDir(turnRight[heading])) return;
+        if (tryDir(heading)) return;
+        if (tryDir(turnLeft[heading])) return;
+        tryDir(heading ^ 1);
+        return;
+    }
+    if (tryDir(toward)) return;
+    if (other != 0xff && tryDir(other)) return;
+    /* Both helpful ways are blocked: start hugging the wall. Turning left
+       from where it wanted to go puts that wall on its right. */
+    follow = 80;
+    followDist = dist;
+    heading = turnLeft[toward];
+    if (tryDir(heading)) return;
+    if (tryDir(turnLeft[heading])) return;
+    tryDir(heading ^ 1);
+}
+/* Patrolling: wander. Keep going the same way, turn now and then, and pick a
+   new way the moment the path is blocked, so it never sits still. */
+static void patrol(void) {
+    if (!(rnd() & 7)) heading = rnd() & 3;
+    if (tryDir(heading)) return;
+    anyDir();
+}
 static void weevil(void) {
-    u8 dir;
+    u8 oldX = bx, oldY = by;
     ++tick;
-    if (!trailLength()) age = 0;
+    if (!trailLength()) { age = 0; follow = 0; }
     else if (age < GRACE && ++age == GRACE) { tone(0x96); return; }
     if (age == GRACE) {
-        if (tick & 31) return;
-        /* Go after the strand's start, with a warning and room to react. */
-        if (bx != anchorX && bugStep(bx + (bx < anchorX ? 1 : -1), by)) return;
-        if (by != anchorY) bugStep(bx, by + (by < anchorY ? 1 : -1));
+        if (tick & 31) return;   /* half the patrol pace, so there's room to react */
+        hunt();
     } else if (!(tick & 15)) {
-        dir = (tick >> 4) & 3;
-        bugStep(bx + dx[dir], by + dy[dir]);
-    }
+        patrol();
+    } else return;
+    /* Unstick: if it tried to move a few times and hasn't budged (Kip is in
+       the way, or it's boxed in), forget the plan and try any open side. */
+    if (bx == oldX && by == oldY) {
+        if (++still >= 3) { still = 0; follow = 0; anyDir(); }
+    } else still = 0;
 }
 static void sprite(u8 slot, u8 px, u8 py, u8 tile, u8 attr) {
     OAM[slot] = py - 1;
