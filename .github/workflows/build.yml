@@ -206,7 +206,7 @@ jobs:
             exit 0
           fi
           site=kettleforgestudios/kettleforgestudios.github.io
-          for wf in sync-kernel-drop.yml sync-kips-parlor.yml sync-fields-of-silk.yml; do
+          for wf in sync-kernel-drop.yml sync-kips-parlor.yml sync-fields-of-silk.yml sync-planting-puzzle.yml; do
             gh workflow run "$wf" -R "$site" --ref main
           done
           gh workflow run build-apk.yml -R kettleforgestudios/kernelcade --ref dev
