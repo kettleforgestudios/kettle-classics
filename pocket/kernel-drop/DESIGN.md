@@ -6,31 +6,44 @@ no GBC-only features. Chapter 1 of the
 kernel's journey (seed → field → harvest → silo → kettle → POP). Working titles and names
 are placeholders.
 
-Status (Nov 22 2026): **complete (version 1.0 candidate)**. Build steps 1-7 are done; step 8
-(polish) has had a first pass. Bundled into Kernelcade (Nov 22 2026, from f1458ab); the only thing
-left is a play-test on the Nova for difficulty.
-Nov 30 2026 on `dev` (not yet pushed): raindrops fall with gravity (start slow, speed up), a
-big clear (every seed sprouted, or Kip's seed) shakes the screen with a rumble and a bigger
-fanfare, new splash, flood and wilt sounds, and the high score is saved on the cartridge.
-Still a Pocket (DMG) game: no Pocket Color features.
+Status (Dec 5 2026): **reworked into the growing-plant game** (owner's idea, Dec 5 2026), on
+`dev`, waiting for the owner's "push". The old seed-row game (Nov 22 2026, bundled into Kernelcade
+from f1458ab) is replaced. Still a Pocket (DMG) game: no Pocket Color features.
+
 What's in:
-- **Story mode:** 6 stages. 1 First Rain (5 widely spaced normal seeds with wider hit areas), 2 Sunny Day (sun, thirsty seeds),
-  3 Windy (wind, delicate seeds), 4 Crows, 5 Puddles (+ sun), 6 Kip Seed (sun + wind +
-  crows, Kip's seed must sprout). Each stage shows its name and a hint for 2 s (Start skips).
-  Clear = 3 of 5 in First Rain, then 4 of 6 (and Kip's seed on stage 6); a failed stage is retried.
-  The ending shows Kip sprouting, the Chapter 2 code and the score.
-- **Endless mode:** random seed types; twists unlock over stages 2-5, then mix randomly;
-  the soil dries faster each stage. Game over keeps the high score, saved on the cartridge so it survives power-off.
-- **Seed types:** normal (zone 24-47), thirsty (32-55, dries twice as fast), delicate (16-31,
-  floods in 1.5 s), Kip (24-39). Each type has its own picture and gauge ticks.
-- **Twists:** sun (out 5 s / away 5 s, soil dries twice as fast; sun shows top-right),
-  wind (pushes drops 1 px every 4 frames, turns every 4 s; arrows top-left),
-  crows (fly in below the cloud, land on a seed and steal it after 2.5 s of pecking; a drop
-  scares them off; never Kip's seed), puddles (watering a seed that's above its zone spills 2
-  water onto each neighbour).
-- **Score bar:** stage and score. 10 points per sprout, 50 bonus for sprouting every seed.
-- **Music:** title "Morning Field", play "Light Rain", ending "Sprouted" on the wave channel;
-  Kip's motif when Kip's seed sprouts; the POP jingle on the ending.
+- **The plant:** a seed sprouts in the soil. You steer the rain cloud and water the growing tip
+  (the bud). Every drop that hits the bud adds water; with enough, the plant grows one piece:
+  straight up while it's young (under 4 tall), then usually up and sometimes leaning left or right.
+  Now and then it **branches**: a new bud heads off sideways for 3-4 pieces, then grows up too, so
+  there are several buds to keep watered and you have to move around. A bud with no water left
+  droops; left dry for 4 more seconds it **wilts** and stops growing.
+- **Scrolling:** the world is 20 x 64 tiles (512 pixels tall). The screen scrolls up to follow the
+  top of the plant (and down a bit if a low bud would drop out of view). The 32-row background map
+  is used as a ring: a world row is drawn just before it scrolls in (two rows per VBlank at most).
+  A dotted goal line crosses the sky at the goal height; faint puffs of cloud show the sky moving.
+- **Bugs** (bugs stages): a little beetle picks a piece of stem on screen, flies in from the side
+  and chews for 3 seconds. Splash it to knock it off (10 points). If it bites through, that piece and
+  everything that grew from it falls off (a few pieces tumble down as sprites): the height and
+  10 points per piece are lost. The stump becomes a new bud if nothing else grows from it.
+- **Clear / lose:** grow to the goal height to clear the stage. If every bud wilts first, Story
+  retries the stage and Endless is over.
+- **Story mode:** 6 stages. 1 First Sprout (goal 16, up to 2 buds), 2 Sunny Day (sun, 22),
+  3 Windy (wind, 26), 4 Bugs (30), 5 Two Bugs (two bugs + sun, 36, up to 4 buds), 6 Kip Corn (sun +
+  wind + bugs, 44). Each stage shows its name and a hint for 2 s (Start skips). Clearing stage 6
+  turns the top of the stalk into Kip's corn, Kip pops out on top, and the ending shows the
+  Chapter 2 code and the score.
+- **Endless mode:** goal 16 on stage 1, +4 each stage (at most 56); twists unlock over stages 2-5
+  (sun, wind, bugs, two bugs) and mix randomly; buds dry faster each stage. Game over keeps the high
+  score, saved on the cartridge so it survives power-off.
+- **Twists:** sun (out 5 s / away 5 s, buds dry twice as fast; sun shows top-right), wind (pushes
+  drops 1 px every 4 frames, turns every 4 s; arrows top-left), bugs, two bugs at once.
+- **Bottom panel** (window layer, never scrolls): the score bar "STAGE nn hh/gg sssss" (stage,
+  height, goal, score), plus two message rows that slide up for the stage name, pause and result.
+- **Score:** 10 points per piece grown (branches too), 10 per bug splashed, minus 10 per piece
+  lost; 50 bonus for clearing a stage with no bites at all (with a screen shake and fanfare).
+- **Music and sound:** title "Morning Field", play "Light Rain", ending "Sprouted" on the wave
+  channel; Kip's motif when Kip's corn grows; the POP jingle on the ending; a buzz when a bug comes,
+  a crunch when the stem breaks.
 - **Lab mode:** hold Select + press Start on the title. Pages (Select + Start = next): button
   test, sound test (channels 1-4 + Kip's motif), sprites and layers (11 drops on one line:
   only 10 may show; window layer on/off; background scroll), timer (frames, seconds, DIV).
@@ -42,41 +55,30 @@ is copied into Kernelcade as a bundled original game (allowed by Kernelcade's RO
 
 ## Pitch
 
-A row of seeds sits in the soil at the bottom of the screen. You steer a **rain cloud**
-across the top and drop water on them. Every seed needs **just the right amount** of
-water: too little and it wilts, too much and it floods and rots. Sprout every seed in the
-row to clear the stage. The last stage ends with *your* kernel (Kip) sprouting, which
-leads into Chapter 2.
+A seed sits in the soil. You steer a **rain cloud** and water the plant's growing tip so it
+grows up, up, up. It branches left and right, so you have to keep moving to water every bud,
+and bugs fly in to chew the stem: splash them, or everything above the bite falls off. The last
+stage grows Kip's own corn stalk, which leads into Chapter 2.
 
-Genre: arcade timing / juggling game. Session: a polished 5-10 minute micro-game first.
+Genre: arcade / timing. Session: a polished 5-10 minute micro-game first.
 
 ## Core loop
 
-1. Seeds appear in the soil row (about 6-8 plots).
-2. Each seed shows a **thirst meter** with a target zone.
-3. The soil slowly dries, so meters drain over time.
-4. You move the cloud and drop water to keep each seed inside its target zone.
-5. A seed that stays in its zone long enough **sprouts** (locked in, scores points).
-6. Too dry for too long: the seed **wilts** (lost). Overfilled: it **floods/rots** (lost).
-7. Sprout every remaining seed to clear the stage. Losing too many seeds ends the run.
+1. Water the bud: each drop that hits it adds water.
+2. Enough water: the plant grows one piece (and sometimes branches into a new bud).
+3. Buds slowly dry out; a bud with no water droops, then wilts.
+4. Bugs come to chew the stem; splash them away.
+5. Reach the goal height (the dotted line) to clear the stage. Every bud wilted = stage lost.
 
-## Seeds
+## How the plant is stored (play.asm)
 
-| Seed | Needs | Notes |
-|---|---|---|
-| Kernel (normal) | medium water | the basic seed |
-| Thirsty seed | lots of water | drains fast |
-| Delicate seed | a little water | floods easily |
-| Kip (story seed) | exact amount | final stage of Story mode |
-
-The final stage's Kip seed is the middle-right plot (seed 4 of 6, under the cloud's start).
-
-## Stage twists (added gradually)
-
-- **Sun:** soil dries faster while it's out.
-- **Wind:** drops drift sideways, so aim ahead.
-- **Crows:** swoop down to steal seeds; splash them to scare them off.
-- **Puddles:** overflow spreads to the neighbouring plots.
+- `wGrid`: the tile in every spot of the 20 x 64 world (0 = sky; puffs and the goal line count as
+  sky). Stem tiles are drawn from which of their 4 edges join other pieces (16 shapes, plus 16
+  with leaves); buds have 3 looks (fine, thirsty, wilted) x 3 sides they grew from.
+- `wCells`: the list of pieces in the order they grew (column, row, parent, joins), at most 250.
+  A parent always comes before its children, so one pass from a bite finds every piece that falls;
+  the list is then packed and every bud and bug gets its piece's new number.
+- `wTips`: up to 4 buds (piece, water, dry time, sideways steps left, ...).
 
 ## Controls (uses every button, which doubles as a test)
 
@@ -85,13 +87,13 @@ The final stage's Kip seed is the middle-right plot (seed 4 of 6, under the clou
 | D-pad left / right | move the cloud |
 | D-pad up / down | raise / lower the cloud (higher = wider spread, lower = precise) |
 | A | single drop |
-| B | hold to pour a big splash (unlimited water, short cooldown after a big pour) |
-| Select | toggle "moisture view" (exact numbers on each plot) |
-| Start | pause menu |
+| B | hold to pour (unlimited water, short rest after a long pour) |
+| Select | tip view: a little water gauge beside each growing bud |
+| Start | pause |
 
 ## Modes
 
-- **Story:** a few short stages introducing each twist, ending with Kip sprouting.
+- **Story:** six short stages introducing each twist, ending with Kip's corn.
   The ending shows an unlock code for Chapter 2 (Kernelcade-only bonus).
 - **Endless:** stages keep coming, score attack.
 - **Lab mode (hidden, for testing):** button test (all 8 inputs), sound test (each of the
@@ -99,10 +101,9 @@ The final stage's Kip seed is the middle-right plot (seed 4 of 6, under the clou
 
 ## Presentation
 
-- 4-shade palette (original Game Boy look); also runs on Game Boy Color (compatible mode,
-  optional small colour touches later).
-- Original pixel art only: Kip the kernel, cloud, drops, seeds, sprouts, crows, sun.
-- Original chiptune music and sound effects (drip, splash, sprout, wilt).
+- 4-shade palette (original Game Boy look).
+- Original pixel art only: Kip the kernel, cloud, drops, stems, leaves, buds, bugs, corn, sun.
+- Original chiptune music and sound effects (drip, sprout, wilt, buzz, crunch).
 - Screens: title, stage intro, play, pause, stage clear, game over, ending, Lab mode.
 
 ## Technical plan
@@ -119,7 +120,7 @@ The final stage's Kip seed is the middle-right plot (seed 4 of 6, under the clou
   (and is a fair test of Kernelcade's emulation):
   - Only write to VRAM during VBlank/HBlank; turn the LCD off only during VBlank.
   - Use OAM DMA (routine in HRAM) for sprites every frame.
-  - No more than 10 sprites per scanline (design the cloud/drops/crows around this).
+  - No more than 10 sprites per scanline (bugs fly below the cloud: drops 8 + one bug 2 = 10).
   - Valid header (title, cartridge type, sizes, header checksum).
 - **One build only:** no Nintendo logo in the header (Kernelcade's open-source boot ROM
   doesn't need it), so there's no logo/trademark gray area. A real Game Boy would refuse to
@@ -140,6 +141,8 @@ The final stage's Kip seed is the middle-right plot (seed 4 of 6, under the clou
 8. Polish (first pass done; still to do: play-test on the Nova for difficulty).
 9. ~~Bundle into Kernelcade as the built-in Pocket game.~~ Done (Nov 22 2026). After a change here,
    run `tools/update_homebrew.sh` in the Kernelcade repo to copy the new ROM in.
+10. ~~Rework into the growing-plant game (owner's idea).~~ Done on dev (Dec 5 2026). Next: play-test
+    for difficulty (drying speed, branch odds, bug timing are in the StoryStages table and main.asm).
 
 ## Open questions
 
