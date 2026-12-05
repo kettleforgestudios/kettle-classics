@@ -122,16 +122,6 @@ SOIL = [
 "##+#####",
 ]
 
-SEED = [
-"........",
-"........",
-"........",
-"...##...",
-"..#--#..",
-"..#-+#..",
-"...##...",
-"........",
-]
 SPROUT = [
 "..#..#..",
 ".#-#.#-#",
@@ -141,68 +131,6 @@ SPROUT = [
 "...##...",
 "..#-+#..",
 "...##...",
-]
-WILTED = [
-"........",
-"........",
-"........",
-"........",
-"....###.",
-"...#+-#.",
-".##+##..",
-"#++#....",
-]
-FLOODED = [
-"........",
-"........",
-"........",
-"........",
-"........",
-".##-##-.",
-"--------",
-".-+--+-.",
-]
-
-# Seed types (while growing). Normal is SEED above.
-THIRSTY = [
-"........",
-"........",
-"...##...",
-"..#--#..",
-".#-#--#.",
-".#--#-#.",
-"..#++#..",
-"...##...",
-]
-DELICATE = [
-"........",
-"........",
-"........",
-"........",
-"...#....",
-"..#-#...",
-"...#....",
-"........",
-]
-KIP_SEED = [
-"........",
-"..####..",
-".#----#.",
-"#-#--#-#",
-"#------#",
-"#-#--#-#",
-".#-##-#.",
-"..####..",
-]
-STOLEN = [
-"........",
-"........",
-"....#...",
-"...#-...",
-"..#-....",
-"........",
-"..####..",
-".######.",
 ]
 BLOCK = ["########"] * 8
 
@@ -225,48 +153,130 @@ SUN = [
 "................",
 "................",
 ]
-# The crow (16x16 sprite, two wing positions). Faces right; flipped to face left.
-CROW_UP = [
+# The bug (16x16 sprite, two wing positions): a little round beetle that flies in
+# and chews the stem. Faces right (head on the right); flipped to face left.
+BUG_UP = [
 "................",
-"..#.............",
-"..##............",
-"...##...........",
-"...###.....###..",
-"....###...#####.",
-".....####.##-###",
-"......#########+",
-".....##########.",
-"....##########..",
-"...##.#######...",
-"..#.....##......",
-"........#.#.....",
-".......#..#.....",
 "................",
+"....##..##......",
+"...#--##--#.....",
+"...#---#--#.....",
+"....#--#-#......",
+".....######..#..",
+"....#+#++#+#.#..",
+"...#++++++++##..",
+"...#+#++#+#+#-#.",
+"...#++++++++###.",
+"....#+#++#+##...",
+".....######.....",
+"....#..#..#.....",
+"...#..#..#......",
 "................",
 ]
-CROW_DOWN = [
+BUG_DOWN = [
 "................",
 "................",
 "................",
 "................",
-"...........###..",
-"..........#####.",
-"......####.#-###",
-".....##########+",
-"....###########.",
-"...####.######..",
-"..###...#####...",
-".##.......##....",
-"#.......#.#.....",
-".......#..#.....",
 "................",
+"..###....###.#..",
+".#---#######.#..",
+".#--#+#++#+#.#..",
+"..##++++++++##..",
+"...#+#++#+#+#-#.",
+"...#++++++++###.",
+"....#+#++#+##...",
+".....######.....",
+"....#..#..#.....",
+"...#..#..#......",
 "................",
 ]
 
-# 'Just right' zone of each seed type, in gauge levels (water / 8):
-#   normal 3-5 (water 24-47), thirsty 4-6 (32-55), delicate 2-3 (16-31), Kip 3-4 (24-39).
-# These must match the SeedTypes table in src/play.asm.
-ZONES = [(3, 5), (4, 6), (2, 3), (3, 4)]
+# A piece of plant falling after a bug chewed through the stem (8x8 sprite).
+PIECE = [
+"...#....",
+"..#-#...",
+".#--#...",
+"#--##.#.",
+".##..##.",
+"....#+..",
+"...#+...",
+"........",
+]
+# Kip's corn: the ear that grows at the top of the stalk in the last Story stage.
+EAR = [
+"..####..",
+".#-+-+#.",
+".#+-+-#.",
+"##-+-+##",
+"#-#+-#-#",
+"#--#-#-#",
+".#-#+#-.",
+"..#.#...",
+]
+
+# Sky decorations (background): a faint puff of cloud (2 tiles) and the dotted
+# goal line. The plant can grow through them (they count as empty sky).
+PUFF_L = ["........", "........", "....--..", "..-----.", ".-------", "........", "........", "........"]
+PUFF_R = ["........", "........", "........", "--......", "----....", "........", "........", "........"]
+GOAL = ["........", "........", "........", "........", "+.+.+.+.", "........", "........", "........"]
+
+# --- The plant (background tiles) ------------------------------------------------
+# Each stem tile joins the middle of the tile to some of its 4 edges. The joins
+# are 4 bits: 1 = up, 2 = down, 4 = left, 8 = right (same as PLANT_xxx in main.asm).
+# 16 plain stems, then the same 16 with a leaf on a free side.
+LEAF_L = ["........", "..#.....", ".#-#....", "#--#....", "#-#.....", ".#......", "........", "........"]
+LEAF_R = ["........", "........", "........", "......#.", ".....#-#", ".....#--#"[:8], "......#-", ".......#"]
+
+def overlay(base, art):
+    rows = [list(r) for r in base]
+    for y, line in enumerate(art):
+        for x, ch in enumerate(line):
+            if ch != '.' and rows[y][x] == '.':
+                rows[y][x] = ch
+    return ["".join(r) for r in rows]
+
+def stem(mask, leaf=False):
+    # The stem is 2 pixels thick (columns / rows 3-4).
+    g = [["."] * 8 for _ in range(8)]
+    on = set((x, y) for x in range(3, 5) for y in range(3, 5))     # the middle knot
+    if mask & 1: on |= set((x, y) for x in range(3, 5) for y in range(0, 3))
+    if mask & 2: on |= set((x, y) for x in range(3, 5) for y in range(5, 8))
+    if mask & 4: on |= set((x, y) for x in range(0, 3) for y in range(3, 5))
+    if mask & 8: on |= set((x, y) for x in range(5, 8) for y in range(3, 5))
+    for (x, y) in on:
+        # Dark on one side, a little lighter on the other: up/down parts are
+        # dark on the left, left/right parts dark along the bottom.
+        if x in (3, 4):
+            g[y][x] = "#" if x == 3 else "+"
+        else:
+            g[y][x] = "#" if y == 4 else "+"
+    rows = ["".join(r) for r in g]
+    if leaf:
+        if not mask & 4:
+            rows = overlay(rows, LEAF_L)
+        if not mask & 8:
+            rows = overlay(rows, LEAF_R)
+    return rows
+
+# Buds: the growing tips. 3 looks (fine, thirsty, wilted) x 3 joins (down, left, right).
+BUD_FINE = ["..###...", ".#---#..", "#--+--#.", "#-+-+-#.", ".#---#..", "..###..."]
+BUD_THIRSTY = ["........", "........", ".####...", "#++++#..", "#+++#...", ".###...."]
+BUD_WILTED = ["........", "........", "........", "##......", "#+##....", ".##.###."]
+
+def bud(look, join):
+    base = stem({0: 2, 1: 4, 2: 8}[join])
+    art = (BUD_FINE, BUD_THIRSTY, BUD_WILTED)[look]
+    rows = [list(r) for r in base]
+    for y, line in enumerate(art):
+        for x, ch in enumerate(line):
+            if ch != '.':
+                rows[y][x] = ch
+    return ["".join(r) for r in rows]
+
+# The tip view (Select) shows a little water gauge next to each growing tip.
+# Its ticks mark "enough to grow" (levels 4-7 = water 32 and up, GROW_AT in main.asm).
+ZONES = [(4, 7)]
 
 
 def gauge(level, zone=(3, 5)):
@@ -307,7 +317,7 @@ def main():
     src = os.path.join(here, "..", "src")
     order = "".join(sorted(FONT))
     out = ["; GENERATED by art/make_gfx.py - edit the art there, then re-run it.",
-           "; Original Kettle Forge Studios pixel art (font, Kip, cloud, water, soil, seeds, sun, crow).",
+           "; Original Kettle Forge Studios pixel art (font, Kip, cloud, water, soil, plant, sun, bug).",
            "", 'SECTION "Graphics", ROM0', "", "Tiles::", "    ; tile 0: blank", "    ds 16, 0"]
     for ch in order:
         tile(FONT[ch], out, f"letter {ch}")
@@ -318,24 +328,28 @@ def main():
     consts["TILE_DROP"] = n;     tile(DROP, out, "water drop");  n += 1
     consts["TILE_SOIL_TOP"] = n; tile(SOIL_TOP, out, "soil surface"); n += 1
     consts["TILE_SOIL"] = n;     tile(SOIL, out, "soil");   n += 1
-    # Growing seeds, one picture per type (order = TYPE_ numbers in main.asm).
-    consts["TILE_SEED_TYPES"] = n
-    for name, art in (("normal seed", SEED), ("thirsty seed", THIRSTY),
-                      ("delicate seed", DELICATE), ("Kip's seed", KIP_SEED)):
-        tile(art, out, name); n += 1
-    # Finished seeds, in SEED_ state order (1 sprouted ... 4 stolen).
-    consts["TILE_SPROUT"] = n
-    for name, art in (("sprout", SPROUT), ("wilted", WILTED), ("flooded", FLOODED),
-                      ("stolen by a crow", STOLEN)):
-        tile(art, out, name); n += 1
-    # Thirst gauges: 8 levels for each seed type (the ticks show its zone).
+    consts["TILE_SPROUT"] = n;   tile(SPROUT, out, "sprout (ending)"); n += 1
+    # Water gauges for the tip view: 8 levels.
     consts["TILE_GAUGE"] = n
     for t, zone in enumerate(ZONES):
         for level in range(8):
-            tile(gauge(level, zone), out, f"thirst gauge, type {t}, level {level}"); n += 1
+            tile(gauge(level, zone), out, f"water gauge, level {level}"); n += 1
     consts["TILE_SUN"] = n;      big(SUN, out, "sun");       n += 4
-    consts["TILE_CROW"] = n;     big(CROW_UP, out, "crow wings up"); n += 4
-    big(CROW_DOWN, out, "crow wings down"); n += 4
+    consts["TILE_BUG"] = n;      big(BUG_UP, out, "bug wings up"); n += 4
+    big(BUG_DOWN, out, "bug wings down"); n += 4
+    consts["TILE_PIECE"] = n;    tile(PIECE, out, "falling piece of plant"); n += 1
+    consts["TILE_EAR"] = n;      tile(EAR, out, "Kip's corn"); n += 1
+    consts["TILE_PUFF"] = n;     tile(PUFF_L, out, "sky puff, left"); n += 1
+    tile(PUFF_R, out, "sky puff, right"); n += 1
+    consts["TILE_GOAL"] = n;     tile(GOAL, out, "goal line"); n += 1
+    consts["TILE_STEM"] = n
+    for leaf in (False, True):
+        for mask in range(16):
+            tile(stem(mask, leaf), out, f"stem, joins {mask}" + (", leaf" if leaf else "")); n += 1
+    consts["TILE_BUD"] = n
+    for look, lname in enumerate(("fine", "thirsty", "wilted")):
+        for join, jname in enumerate(("down", "left", "right")):
+            tile(bud(look, join), out, f"bud, {lname}, joins {jname}"); n += 1
     consts["TILE_BLOCK"] = n;    tile(BLOCK, out, "solid block"); n += 1
     out += ["TilesEnd::", ""]
     open(os.path.join(src, "gfx.asm"), "w").write("\n".join(out))

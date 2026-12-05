@@ -4,10 +4,10 @@
 ; The Pocket's sound chip plays on its own once a note is started: we just
 ; write a few registers (pitch, volume, how it fades) and it does the rest.
 ; Who uses which channel:
-;   channel 1 (square + sweep)  sound effects (chirps, blips, caws)
+;   channel 1 (square + sweep)  sound effects (chirps, blips, buzzes)
 ;   channel 2 (square)          short tunes (sprout, win/lose, Kip's motif)
 ;   channel 3 (wave)            background music
-;   channel 4 (noise)           splashes, flutters, the POP
+;   channel 4 (noise)           splashes, flutters, crunches, the POP
 ; Pitch numbers come from notes.inc (art/make_notes.py works them out).
 ; =============================================================================
 
@@ -74,11 +74,14 @@ PlayQueue2:
     bit SFX2B_POP, b
     ld hl, SfxPop
     call nz, PlayNoise
+    bit SFX2B_SNAP, b
+    ld hl, SfxSnap
+    call nz, PlayNoise
     bit SFX2B_MENU, b
     ld hl, SfxMenu
     call nz, PlaySquare
     bit SFX2B_CAW, b
-    ld hl, SfxCaw
+    ld hl, SfxBuzz
     call nz, PlaySquare
     bit SFX2B_KIP, b
     ld hl, TuneKip
@@ -265,13 +268,14 @@ SfxStart:   db $15, $80, $F2, $00, $86   ; pitch rises quickly
 SfxPause:   db $00, $80, $A1, $83, $87   ; short high blip
 SfxTired:   db $1D, $80, $A3, $00, $87   ; pitch falls: "phew"
 SfxWilt:    db $3F, $40, $C5, $80, $86   ; slow sad droop that keeps sliding down
-SfxCaw:     db $2B, $00, $C2, $00, $85   ; thin, harsh, falling: "caw"
+SfxBuzz:    db $00, $00, $B3, $10, $84   ; thin low buzz: a bug flies in
 SfxMenu:    db $00, $80, $81, $C0, $87   ; tiny tick
 ;                len   envel texture start
 SfxSplash:  db $00, $51, $12, $80        ; a short bright "plip" as a drop lands
 SfxFlood:   db $00, $F6, $57, $80        ; a deep, gurgling slosh that fades slowly
 SfxRumble:  db $00, $F4, $72, $80        ; low rumble for the screen shake
 SfxScare:   db $00, $A2, $35, $80        ; wings flapping away
+SfxSnap:    db $00, $C3, $4A, $80        ; a short dry crunch: the stem breaks
 SfxPop:     db $00, $F1, $20, $80        ; POP!
 
 ; -----------------------------------------------------------------------------

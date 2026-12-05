@@ -31,6 +31,8 @@ EnterLab:
     ld [wLabTick], a
     ld [wTuneTimer], a
     call StopMusic
+    ld a, 128               ; the window layer test shows near the bottom
+    ldh [rWY], a            ; (the play screen moves the window, so set it back)
     ld a, STATE_LAB
     ld [wGameState], a
     ; fall through to DrawLabPage
@@ -347,7 +349,7 @@ LabSprites:
     inc [hl]
 .draw
     ; Kip (slots 0-3, so Kip wins over the drops if they share a line),
-    ; the cloud and the crow for show.
+    ; the cloud and a bug for show.
     ld a, [wLabKipY]
     ld b, a
     ld a, [wLabKipX]
@@ -361,7 +363,7 @@ LabSprites:
     ld e, 0
     call Draw16x16
     ld bc, (40 << 8) | 128
-    ld d, TILE_CROW
+    ld d, TILE_BUG
     ld e, 0
     call Draw16x16
     ; Eleven drops on one line, 14 pixels apart.

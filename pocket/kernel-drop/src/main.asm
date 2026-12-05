@@ -2,16 +2,20 @@
 ; Kernel Drop - Chapter 1 of Kettle Classics (Pocket / Game Boy)
 ; (c) 2026 Kettle Forge Studios. Original code, art and sound.
 ;
-; Steer a rain cloud and water a row of seeds just right: too dry and they
-; wilt, too wet and they flood. Story mode has six stages that add the sun,
-; wind, crows and puddles, and ends with Kip (our kernel) sprouting. Endless
-; mode keeps going for a high score. A hidden Lab mode tests the hardware.
+; Steer a rain cloud and water a plant so it grows up, up, up. Every drop
+; that hits a growing tip (a bud) helps it grow; the plant branches left and
+; right, so you have to move around to keep every bud watered, and the screen
+; scrolls up as it climbs. Bugs fly in and chew the stem: splash them away, or
+; everything above the bite falls off and is lost. Story mode has six stages
+; that add the sun, wind and bugs, and ends with Kip (our kernel) on top of his
+; own corn stalk. Endless mode keeps going for a high score. A hidden Lab mode
+; tests the hardware.
 ;
 ; The game is split into files that are all pulled into this one with INCLUDE
 ; (so they share every name and constant):
 ;   main.asm   start-up, memory map, main loop, screen jobs, helpers, texts
 ;   title.asm  title screen with the mode menu, and the ending
-;   play.asm   the game itself: stages, cloud, rain, seeds and the twists
+;   play.asm   the game itself: stages, cloud, rain, the plant, bugs, twists
 ;   sound.asm  sound effects, short tunes and the background music player
 ;   lab.asm    the hidden Lab mode (button, sound, sprite/layer, timer tests)
 ;
@@ -20,8 +24,8 @@
 ;     (the short break between frames). Each VBlank job first checks that
 ;     enough of the break is left; if not, it simply waits for the next frame.
 ;   - Sprites are moved with OAM DMA from a copy in work RAM.
-;   - No more than 10 sprites on one screen line: the crow flies below the
-;     cloud, so cloud + crow never share a line (drops 8 + crow 2 = 10).
+;   - No more than 10 sprites on one screen line: bugs fly below the cloud,
+;     so cloud + bug never share a line (drops 8 + one bug 2 = 10).
 ;   - The wave channel is switched off before its wave memory is written or a
 ;     new note is started (the original handheld can scramble it otherwise).
 ; =============================================================================
@@ -38,14 +42,19 @@ DEF MENU_ROW    EQU 11     ; "STORY" is on this row, "ENDLESS" on the next
 DEF MENU_COL    EQU 6      ; column of the menu arrow
 
 ; --- Play screen --------------------------------------------------------------
+; The play screen scrolls up as the plant grows. The background map is 32 rows
+; tall, but the world is 64 rows tall, so the map is used like a ring: world
+; row r is drawn on map row r % 32, just before it scrolls into view.
+; The window layer (which never scrolls) is a panel at the bottom: one row for
+; the score bar, and two message rows that slide into view when needed.
 DEF CLOUD_MIN_X EQU 0      ; cloud can move from the left edge...
 DEF CLOUD_MAX_X EQU 144    ; ...to the right edge (screen 160 - cloud 16)
-DEF CLOUD_TOP   EQU 16     ; highest the cloud can go (rows 0-1 are the score bar)
-DEF CLOUD_LOW   EQU 56     ; lowest the cloud can go
-DEF CLOUD_START_X EQU 72
-DEF CLOUD_START_Y EQU 32
-DEF SOIL_ROW    EQU 16     ; soil starts at background row 16 (= pixel 128)
-DEF SOIL_Y      EQU SOIL_ROW * 8
+DEF CLOUD_TOP   EQU 8      ; highest the cloud can go
+DEF CLOUD_LOW   EQU 40     ; lowest the cloud can go
+DEF CLOUD_START_X EQU 64   ; starts right over the seed (column 9)
+DEF CLOUD_START_Y EQU 24
+DEF PANEL_SHUT  EQU 136    ; window top when only the score bar shows
+DEF PANEL_OPEN  EQU 120    ; window top when the two message rows show too
 DEF MAX_DROPS   EQU 8      ; up to 8 drops in the air at once
 ; Drops fall with a little gravity: they start slowly and speed up, which looks
 ; smoother than a fixed speed. Speeds are in 1/16ths of a pixel per frame.
@@ -58,70 +67,84 @@ DEF POUR_LIMIT  EQU 48     ; pour this many frames in a row...
 DEF TIRED_TIME  EQU 90     ; ...and the cloud rests this long (1.5 seconds)
 DEF INTRO_TIME  EQU 120    ; the stage name shows for 2 seconds before play
 
-; --- Seeds --------------------------------------------------------------------
-DEF NUM_SEEDS   EQU 6
-DEF SEED_SIZE   EQU 8      ; bytes per seed in wSeeds (see below)
-DEF SEED_COL0   EQU 1      ; first seed at background column 1 (x = 8)...
-DEF SEED_COL_STEP EQU 3    ; ...then every 3 columns (24 pixels)
-DEF PLOT_WIDTH  EQU 16     ; a drop landing within 16 pixels of a seed counts
-DEF SEED_ROW    EQU SOIL_ROW - 1   ; seeds sit just above the soil
-DEF GAUGE_ROW   EQU SOIL_ROW - 2   ; thirst gauges above the seeds
-DEF NUMBER_ROW  EQU SOIL_ROW - 3   ; moisture numbers above the gauges
-DEF WATER_MAX   EQU 63     ; water level 0-63 (the gauge shows water / 8)
-DEF WATER_START EQU 16     ; seeds start a little dry
-DEF DROP_WATER  EQU 4      ; each drop adds this much
-DEF SPILL_WATER EQU 2      ; puddles: water that spills onto each neighbour
-DEF GROW_TIME   EQU 240    ; frames in the zone to sprout (4 seconds)
-DEF WILT_TIME   EQU 180    ; frames at zero water before wilting (3 seconds)
-DEF GOOD_RESULT EQU 4      ; sprout at least 4 of 6 to clear the stage
-; Each seed type's "just right" zone and flood time is in SeedTypes (play.asm).
+; --- The world and the plant ------------------------------------------------------
+DEF WORLD_COLS  EQU 20     ; as wide as the screen (it never scrolls sideways)
+DEF WORLD_ROWS  EQU 64     ; 64 rows = 512 pixels tall
+DEF GROUND_ROW  EQU 62     ; rows 62-63 are soil
+DEF ROOT_COL    EQU 9      ; the seed is planted in column 9, just above the soil
+DEF ROOT_ROW    EQU GROUND_ROW - 1
+DEF CAM_MAX     EQU WORLD_ROWS * 8 - PANEL_SHUT  ; camera at the very bottom
+DEF MAX_CELLS   EQU 250    ; most pieces of plant at once (255 = "none", so less)
+DEF CELL_SIZE   EQU 4      ; bytes per piece in wCells (see C_xxx)
+DEF MAX_TIPS    EQU 4      ; most growing tips at once
+DEF TIP_SIZE    EQU 8      ; bytes per tip in wTips (see T_xxx)
+DEF MAX_BUGS    EQU 2
+DEF BUG_SIZE    EQU 8      ; bytes per bug in wBugs (see B_xxx)
+DEF MAX_PIECES  EQU 4      ; falling bits of plant shown after a bite
+DEF WATER_MAX   EQU 63     ; a tip holds 0-63 water
+DEF DROP_WATER  EQU 4      ; each drop that hits a tip adds this much
+DEF GROW_AT     EQU 32     ; with this much water a tip grows one piece...
+DEF GROW_COST   EQU 24     ; ...and uses up this much of it
+DEF START_WATER EQU 24     ; a new tip (or a new branch) starts with this much
+DEF THIRSTY_AT  EQU 1      ; a bud with no water left droops (about to wilt)
+DEF WILT_TIME   EQU 240    ; frames with no water at all before a tip wilts (4 s)
 
-; Seed types
-DEF TYPE_NORMAL   EQU 0
-DEF TYPE_THIRSTY  EQU 1    ; needs more water and drinks it twice as fast
-DEF TYPE_DELICATE EQU 2    ; needs only a little, floods quickly
-DEF TYPE_KIP      EQU 3    ; Kip's own seed: a narrow zone (final stage)
+; One piece of plant ("cell"): where it is, which piece it grew from, and
+; which of its edges join other pieces (PLANT_xxx bits). Pieces are kept in
+; the order they grew, so a piece's parent always comes before it.
+DEF C_COL    EQU 0
+DEF C_ROW    EQU 1
+DEF C_PARENT EQU 2         ; $FF for the very first piece (the seed)
+DEF C_JOINS  EQU 3
+DEF PLANT_UP    EQU 1      ; joins (same bits as the stem tiles in make_gfx.py)
+DEF PLANT_DOWN  EQU 2
+DEF PLANT_LEFT  EQU 4
+DEF PLANT_RIGHT EQU 8
 
-; Seed states (the picture for states 1-4 is TILE_SPROUT - 1 + state)
-DEF SEED_GROWING  EQU 0
-DEF SEED_SPROUTED EQU 1
-DEF SEED_WILTED   EQU 2
-DEF SEED_FLOODED  EQU 3
-DEF SEED_STOLEN   EQU 4    ; a crow took it
+; One growing tip
+DEF T_STATE  EQU 0         ; TIP_xxx
+DEF T_CELL   EQU 1         ; which piece is the bud
+DEF T_WATER  EQU 2
+DEF T_DRY    EQU 3         ; frames spent with no water
+DEF T_SIDE   EQU 4         ; growing sideways: PLANT_LEFT or PLANT_RIGHT (0 = up)
+DEF T_STEPS  EQU 5         ; sideways pieces still to grow
+DEF T_SINCE  EQU 6         ; pieces grown since this tip last branched
+DEF T_LOOK   EQU 7         ; how the bud is drawn now (0 fine, 1 thirsty, 2 wilted)
+DEF TIP_NONE    EQU 0
+DEF TIP_GROWING EQU 1
+DEF TIP_WILTED  EQU 2
 
-; Offsets inside one seed's 8 bytes
-DEF S_STATE  EQU 0
-DEF S_WATER  EQU 1
-DEF S_GROW   EQU 2         ; frames spent in the zone
-DEF S_DRY    EQU 3         ; frames spent at zero water
-DEF S_SOGGY  EQU 4         ; frames spent above the zone
-DEF S_TYPE   EQU 5         ; TYPE_xxx
+; One bug
+DEF B_STATE  EQU 0         ; BUG_xxx
+DEF B_X      EQU 1         ; left edge (pixels)
+DEF B_ROW    EQU 2         ; world row it flies along
+DEF B_CELL   EQU 3         ; the piece of stem it wants
+DEF B_TIMER  EQU 4         ; steps until it comes / until it bites through
+DEF B_DIR    EQU 5         ; 0 = facing right, 1 = facing left
+DEF B_FALL   EQU 6         ; pixels fallen after being splashed
+DEF B_GOALX  EQU 7         ; x where it stops to chew
+DEF BUG_AWAY  EQU 0        ; not on screen, waiting
+DEF BUG_FLY   EQU 1        ; flying in to its piece of stem
+DEF BUG_CHEW  EQU 2        ; chewing: bites through when the timer runs out
+DEF BUG_LEAVE EQU 3        ; flying away after a bite
+DEF BUG_FALL  EQU 4        ; splashed: tumbling down off the screen
+DEF CHEW_TIME EQU 90       ; steps of chewing before the stem breaks (3 s)
+DEF BUG_WAIT  EQU 150      ; steps between bugs (5 s or more)
+DEF BUG_RIGHT_X EQU 152    ; bugs come in / leave at x = 0 or this
 
 ; --- Twists (one bit each in wStageFlags) ---------------------------------------
-DEF TWISTB_SUN     EQU 0   ; the sun comes and goes; soil dries twice as fast
+DEF TWISTB_SUN     EQU 0   ; the sun comes and goes; tips dry twice as fast
 DEF TWISTB_WIND    EQU 1   ; drops drift sideways
-DEF TWISTB_CROWS   EQU 2   ; crows try to steal seeds; splash them away
-DEF TWISTB_PUDDLES EQU 3   ; watering a soaked seed spills onto its neighbours
+DEF TWISTB_BUGS    EQU 2   ; bugs fly in and chew the stem; splash them away
+DEF TWISTB_SWARM   EQU 3   ; two bugs at once instead of one
 DEF SUN_TIME    EQU 150    ; sun changes every 150 steps (every other frame: 5 s)
 DEF WIND_TIME   EQU 120    ; wind may turn every 120 steps (4 s)
-
-; Crow (it moves every other frame, so "steps" = 2 frames)
-DEF CROW_AWAY   EQU 0      ; not on screen, waiting
-DEF CROW_FLY    EQU 1      ; flying across to its target seed
-DEF CROW_LAND   EQU 2      ; dropping down onto the seed
-DEF CROW_PECK   EQU 3      ; pecking: steals the seed when the timer runs out
-DEF CROW_LEAVE  EQU 4      ; flying away (scared, or carrying the seed)
-DEF CROW_FLY_Y  EQU 80     ; flying height: below the cloud (sprite line limit)
-DEF CROW_GROUND_Y EQU 112  ; standing on a seed
-DEF CROW_PECK_TIME EQU 75  ; steps of pecking before the seed is gone (2.5 s)
-DEF CROW_WAIT   EQU 120    ; steps between crows (4 s)
-DEF CROW_RIGHT_X EQU 152   ; crows come in / leave at x = 0 or this
 
 ; --- Modes and stages -------------------------------------------------------------
 DEF MODE_STORY   EQU 0
 DEF MODE_ENDLESS EQU 1
 DEF STORY_STAGES EQU 6
-DEF STAGE_SIZE   EQU 13    ; bytes per stage in StoryStages (play.asm)
+DEF STAGE_SIZE   EQU 9     ; bytes per stage in StoryStages (play.asm)
 
 ; --- Sound effects --------------------------------------------------------------
 ; Each event sets one bit in wSfxQueue or wSfxQueue2. Several can happen in one
@@ -129,17 +152,18 @@ DEF STAGE_SIZE   EQU 13    ; bytes per stage in StoryStages (play.asm)
 DEF SFXB_START  EQU 0      ; stage starts      (channel 1: rising chirp)
 DEF SFXB_PAUSE  EQU 1      ; pause / unpause   (channel 1: blip)
 DEF SFXB_TIRED  EQU 2      ; cloud gets tired  (channel 1: falling "phew")
-DEF SFXB_WILT   EQU 3      ; a seed wilts      (channel 1: low droop)
-DEF SFXB_SPLASH EQU 4      ; drop waters a seed (channel 4: soft noise)
-DEF SFXB_FLOOD  EQU 5      ; a seed floods     (channel 4: long splash)
-DEF SFXB_SPROUT EQU 6      ; a seed sprouts    (channel 2: 3-note tune)
+DEF SFXB_WILT   EQU 3      ; a tip wilts       (channel 1: low droop)
+DEF SFXB_SPLASH EQU 4      ; drop waters a tip (channel 4: soft noise)
+DEF SFXB_FLOOD  EQU 5      ; (Lab sound test)  (channel 4: long splash)
+DEF SFXB_SPROUT EQU 6      ; a new branch      (channel 2: 3-note tune)
 DEF SFXB_RESULT EQU 7      ; round over        (channel 2: happy or sad tune)
-DEF SFX2B_CAW   EQU 0      ; a crow arrives    (channel 1: harsh caw)
-DEF SFX2B_SCARE EQU 1      ; crow splashed     (channel 4: flutter)
+DEF SFX2B_CAW   EQU 0      ; a bug arrives     (channel 1: buzz)
+DEF SFX2B_SCARE EQU 1      ; bug splashed      (channel 4: flutter)
 DEF SFX2B_KIP   EQU 2      ; Kip's motif       (channel 2: Kip's "voice")
 DEF SFX2B_POP   EQU 3      ; the POP jingle    (channel 4 pop + channel 2)
-DEF SFX2B_MENU  EQU 4      ; menu move         (channel 1: tick)
+DEF SFX2B_MENU  EQU 4      ; menu move, and the plant grows (channel 1: tick)
 DEF SFX2B_BIG   EQU 5      ; a big clear       (channel 4 rumble + channel 2 fanfare)
+DEF SFX2B_SNAP  EQU 6      ; a bug bites through (channel 4: crunch)
 
 ; QUEUE_SFX SFXB_xxx / QUEUE_SFX2 SFX2B_xxx: ask for a sound. Keeps every
 ; register (even a and flags) so it can be dropped into the middle of any routine.
@@ -176,7 +200,12 @@ DEF STATE_LAB    EQU 3
 ; Sprite slots in the sprite table (each slot is 4 bytes)
 DEF SLOT_MAIN   EQU 0      ; slots 0-3: Kip (title/ending/Lab) or the cloud (play)
 DEF SLOT_DROPS  EQU 4      ; slots 4-11: water drops
-DEF SLOT_CROW   EQU 12     ; slots 12-15: the crow
+DEF SLOT_BUGS   EQU 12     ; slots 12-19: two bugs
+DEF SLOT_PIECES EQU 20     ; slots 20-23: falling pieces of plant
+DEF SLOT_GAUGES EQU 24     ; slots 24-27: tip view water gauges
+DEF SLOT_SUN    EQU 28     ; slots 28-31: the sun (top-right)
+DEF SLOT_WIND   EQU 32     ; slots 32-33: wind arrows (top-left)
+DEF SLOT_COUNT  EQU 34
 
 ; =============================================================================
 ; Memory we use (work RAM). Fixed addresses so automatic tests can find them
@@ -196,7 +225,7 @@ wRoundStart::
 wCloudX::      db  ; cloud left edge (pixels)
 wCloudY::      db  ; cloud top edge (pixels)
 wPaused::      db  ; 1 = paused
-wMoistureView::db  ; 1 = show exact moisture numbers
+wMoistureView::db  ; 1 = tip view: a water gauge beside each growing tip
 wDropDelay::   db  ; frames until A can drop again
 wPourTimer::   db  ; how long B has been held (while pouring)
 wTiredTimer::  db  ; > 0 while the cloud rests after a long pour
@@ -204,52 +233,65 @@ wActiveDrops:: db  ; how many drops are in the air (tests read this)
 wDrops::       ds MAX_DROPS * 2  ; each drop = Y, X (Y = 0 means unused)
 wDropSpeed::   ds MAX_DROPS      ; each drop's falling speed (1/16 pixel per frame)
 wDropFrac::    ds MAX_DROPS      ; each drop's leftover 1/16ths of a pixel
-wSeeds::       ds NUM_SEEDS * SEED_SIZE ; 6 seeds x 8 bytes
-wGameOver::    db  ; 1 = every seed is done (result showing)
-wSprouted::    db  ; how many seeds sprouted
-wDryTick::     db  ; counts frames until the soil dries a little more
-wDryNow::      db  ; 1 = seeds lose water this frame
+wTips::        ds MAX_TIPS * TIP_SIZE
+wTipScreen::   ds MAX_TIPS * 2   ; each tip's place on screen this frame: Y, X (Y = 0: off screen)
+wBugs::        ds MAX_BUGS * BUG_SIZE
+wPieces::      ds MAX_PIECES * 3 ; falling pieces: Y (0 = unused), X, speed
+wCellCount::   db  ; how many pieces of plant there are
+wTopRow::      db  ; the highest row the plant reaches
+wHeight::      db  ; how tall the plant is (in rows; the seed alone is 1)
+wTarget::      db  ; how tall it must grow to clear the stage
+wGoalRow::     db  ; the world row of the dotted goal line
+wEarY::        db  ; Kip's corn on screen (Y = 0: not grown yet)
+wEarX::        db
+wMaxTips::     db  ; most growing tips this stage allows
+wBranchOdds::  db  ; chance (out of 16) that a growing tip branches
+wLost::        db  ; pieces lost to bugs this round
+wCamY::        dw  ; camera: world pixel at the top of the screen
+wCamRow::      db  ; wCamY / 8, to notice when a new row scrolls in
+wGroundY::     db  ; the soil's place on screen (or PANEL_SHUT if lower)
+wPanelY::      db  ; where the window (bottom panel) starts on screen
+wRowJobs::     ds 2 ; world rows to copy to the screen next VBlank ($FF = none)
+wGameOver::    db  ; 1 = the round is over (result showing)
+wDryTick::     db  ; counts frames until the tips dry a little more
+wDryNow::      db  ; 1 = tips lose water this frame
 wResult::      db  ; 1 = stage cleared, 0 = not (valid once wGameOver = 1)
 wIntroTimer::  db  ; > 0 while the stage name is showing
-wSunOut::      db  ; 1 = the sun is out (soil dries twice as fast)
+wSunOut::      db  ; 1 = the sun is out (tips dry twice as fast)
 wSunTimer::    db  ; steps until the sun comes out / goes away
 wWind::        db  ; 0 = calm, 1 = blowing right, $FF (-1) = blowing left
 wWindTimer::   db  ; steps until the wind may turn
-wHudWind::     db  ; tile shown for the wind in the score bar (0 = none)
-wCrowState::   db  ; CROW_xxx
-wCrowX::       db  ; crow left edge (pixels)
-wCrowY::       db  ; crow top edge (pixels)
-wCrowTarget::  db  ; which seed the crow wants
-wCrowTimer::   db  ; steps until the next crow / until the seed is stolen
-wCrowDir::     db  ; 0 = facing right, 1 = facing left
-wSeedIndex::   db  ; loop counter used while updating seeds
+wHudWind::     db  ; tile shown for the wind (0 = none)
+wTipIndex::    db  ; loop counter used while updating tips
+wBugIndex::    db  ; loop counter used while updating bugs
+wBugY::        ds MAX_BUGS ; each bug's top on screen this frame (0 = off screen)
+wTmpCell::     db  ; scratch: the piece being worked on
+wTmpNew::      db  ;   a new piece (or the stump after a bite)
+wTmpDir::      db  ;   a direction (PLANT_xxx)
+wTmpRow::      db  ;   a spot being tried: row...
+wTmpCol::      db  ;   ...and column
+wTmpTip::      db  ;   a tip slot
+wTmpCount::    db  ;   pieces that fell
 wRoundEnd::
 ; ------------------------------------------------------------------------------
 
-wSeedTiles::   ds NUM_SEEDS * 4 ; per seed: tens digit, ones digit, gauge, seed
-wBgDirty::     db  ; 1 = seed tiles need copying next VBlank
-wMsgPtr::      dw  ; text shown on the message line (row 7)
+wMsgPtr::      dw  ; text shown on the first message row of the panel
 wMsgDirty::    db
-wMsg2Ptr::     dw  ; text shown on the second message line (row 9)
+wMsg2Ptr::     dw  ; text shown on the second message row
 wMsg2Dirty::   db
 wMsgBuf::      ds 13 ; room to build a message in RAM (12 letters + end mark)
-wHudBuf::      ds 20 ; the score bar (row 0), ready to copy
+wHudBuf::      ds 20 ; the score bar, ready to copy
 wHudDirty::    db
 wMenu::        db  ; title menu: MODE_STORY or MODE_ENDLESS
 wMenuDirty::   db
 wMode::        db  ; mode being played
 wStage::       db  ; stage number, counting from 0
 wStageFlags::  db  ; twists in this stage (TWISTB_xxx bits)
-wSeedCount::   db  ; active plots in this round
 wStageDry::    db  ; frames between dryings in this stage
-wKipSeed::     db  ; which seed is Kip's ($FF = none)
+wKipStage::    db  ; 1 = Kip's stage: the top of the stalk becomes Kip's corn
 wScore::       dw  ; score / 10, as 4 decimal digits (BCD: low byte first)
 wHiScore::     dw  ; best score ever: kept on the cartridge (see save.asm)
 wShake::       db  ; frames of screen shake left (0 = still)
-wTmpLow::      db  ; the seed type being worked on: zone low,
-wTmpHigh::     db  ;   zone high,
-wTmpDryAmt::   db  ;   water lost per drying,
-wTmpFlood::    db  ;   frames above the zone before it floods
 wSfxQueue::    db  ; sounds asked for this frame (one bit each)
 wSfxQueue2::   db
 wTunePtr::     dw  ; next note of the tune playing on channel 2
@@ -269,9 +311,19 @@ wLabLines::    ds 40 ; two 20-tile rows the Lab pages draw into
 wLabDirty::    db
 wStateEnd::
 
-    ; Seeds must sit inside one 256-byte page: the seed code steps through a
-    ; seed's bytes with "inc l", which never carries into h.
-    ASSERT HIGH(wSeeds) == HIGH(wSeeds + NUM_SEEDS * SEED_SIZE - 1)
+    ; Tips and bugs are stepped through with "inc l", which never carries into
+    ; h, so each table must sit inside one 256-byte page.
+    ASSERT HIGH(wTips) == HIGH(wTips + MAX_TIPS * TIP_SIZE - 1)
+    ASSERT HIGH(wBugs) == HIGH(wBugs + MAX_BUGS * BUG_SIZE - 1)
+
+; The plant: a map of the whole world (which tile is in each spot) and the
+; list of pieces. Also cleared when a stage starts.
+SECTION "Plant", WRAMX[$D000]
+wGrid::        ds WORLD_ROWS * WORLD_COLS  ; tile in each spot, row by row
+wRowDirty::    ds WORLD_ROWS  ; 1 = this world row changed and must be redrawn
+wCells::       ds MAX_CELLS * CELL_SIZE
+wPlantEnd::
+wGone::        ds MAX_CELLS   ; scratch space for a bite (see CutPlant)
 
 ; A copy of the sprite table. We edit it any time; the VBlank interrupt copies
 ; it into the real sprite table with OAM DMA. DMA needs a 256-byte boundary.
@@ -354,7 +406,7 @@ Start:
     xor a
     ldh [rSCX], a
     ldh [rSCY], a
-    ld a, 7                 ; window layer (only used in the Lab): left edge,
+    ld a, 7                 ; window layer (the Lab, and the play screen's panel): left edge,
     ldh [rWX], a
     ld a, 128               ; near the bottom of the screen
     ldh [rWY], a
@@ -441,25 +493,46 @@ VBlankJobs:
 .lab
     ld a, [wLabDirty]
     and a
-    jr z, .seeds
+    jr z, .rows
     call RoomInVBlank
     ret c
     call DrawLabLines
-.seeds
-    ld a, [wBgDirty]
-    and a
+.rows
+    ; Play screen: up to two rows of the plant that changed or scrolled in.
+    ld a, [wGameState]
+    cp STATE_PLAY
+    ret nz
+    ld hl, wRowJobs
+    call .rowJob
+    ld hl, wRowJobs + 1
+.rowJob
+    ld a, [hl]
+    cp $FF
     ret z
     call RoomInVBlank
     ret c
-    jp CopySeedTiles
+    ld a, [hl]
+    ld [hl], $FF            ; job done
+    jp DrawWorldRow
 
 ; ShakeScreen: a big clear shakes the screen for a moment. The background is
 ; nudged with the scroll registers, using ShakeTable (biggest nudges first,
 ; dying away). The Lab scrolls the screen itself, so it's left alone there.
+; On the play screen this is also where the camera and the bottom panel are
+; set, once per frame, while it's safe: the vertical scroll is the camera's
+; height (its low byte: the map is a ring of 256 pixels), plus any shake.
 ShakeScreen:
     ld a, [wGameState]
     cp STATE_LAB
     ret z
+    ld c, 0                 ; c = vertical scroll before shaking
+    cp STATE_PLAY
+    jr nz, .notPlay
+    ld a, [wCamY]
+    ld c, a
+    ld a, [wPanelY]
+    ldh [rWY], a
+.notPlay
     ld a, [wShake]
     and a
     jr z, .still
@@ -469,13 +542,15 @@ ShakeScreen:
     add a, a                ; 2 bytes per step: Y, X
     ADD_A_TO_HL
     ld a, [hli]
+    add a, c
     ldh [rSCY], a
     ld a, [hl]
     ldh [rSCX], a
     ret
 .still
-    xor a
+    ld a, c
     ldh [rSCY], a
+    xor a
     ldh [rSCX], a
     ret
 
@@ -499,8 +574,9 @@ RoomInVBlank:
     ccf                     ; ...flip it: carry clear means "go ahead"
     ret
 
-; SetMessage / SetMessage2: show text de (12 letters) on message line 1 / 2.
-; It's drawn at the next VBlank.
+; SetMessage / SetMessage2: show text de (12 letters) on message row 1 / 2 of
+; the bottom panel. It's drawn at the next VBlank. (The panel only shows these
+; rows while it's open: see OpenPanel in play.asm.)
 SetMessage:
     ld a, e
     ld [wMsgPtr], a
@@ -518,10 +594,11 @@ SetMessage2:
     ld [wMsg2Dirty], a
     ret
 
-; DrawMessage / DrawMessage2: write the message lines in the middle of the
-; screen. Only called when video memory is safe (VBlank or screen off).
-DEF MSG_POS  EQU SCRN0 + SCRN_VY * 7 + 4
-DEF MSG2_POS EQU SCRN0 + SCRN_VY * 9 + 4
+; DrawMessage / DrawMessage2: write the message rows in the window layer's
+; map (row 0 is the score bar, rows 1 and 2 the messages).
+; Only called when video memory is safe (VBlank or screen off).
+DEF MSG_POS  EQU SCRN1 + SCRN_VY * 1 + 4
+DEF MSG2_POS EQU SCRN1 + SCRN_VY * 2 + 4
 DrawMessage:
     xor a
     ld [wMsgDirty], a
@@ -562,6 +639,12 @@ ScreenOff:
 ; turns it on). Tiles at $8000, window map at $9C00.
 ScreenOn:
     ld a, LCDCF_ON | LCDCF_WIN9C00 | LCDCF_BLK01 | LCDCF_OBJON | LCDCF_BGON
+    ldh [rLCDC], a
+    ret
+
+; ScreenOnPlay: the same, plus the window layer (the play screen's bottom panel).
+ScreenOnPlay:
+    ld a, LCDCF_ON | LCDCF_WIN9C00 | LCDCF_WINON | LCDCF_BLK01 | LCDCF_OBJON | LCDCF_BGON
     ldh [rLCDC], a
     ret
 
@@ -892,16 +975,16 @@ TextStory:      db "STORY", $FF
 TextEndlessMenu:db "ENDLESS", $FF
 TextHi:         db "HI ", $FF
 TextScore:      db "SCORE ", $FF
-; Score bar: stage number goes at column 6, score at column 15.
-TextHud:        db "STAGE 00 SCORE 00000"
+; Score bar: stage number at column 6, height at 9, goal at 12, score at 15.
+TextHud:        db "STAGE 00 00/00 00000"
 ; Message line texts are 12 characters so they fully replace each other.
 TextPause:       db "   PAUSE    ", $FF
 TextBlank12:     db "            ", $FF
-TextAllSprouted: db "ALL SPROUTED", $FF
+TextNoBites:     db "NO BUG BITES", $FF
 TextStageClear:  db "STAGE CLEAR ", $FF
 TextTryAgain:    db " TRY AGAIN  ", $FF
 TextGameOver:    db " GAME OVER  ", $FF
-TextKipSprouted: db "KIP SPROUTED", $FF
+TextKipReady:    db "KIP IS READY", $FF
 TextPressStart12:db "PRESS START ", $FF
 TextStageNum:    db "  STAGE 00  ", $FF   ; Endless: digits filled in at 8-9
 TextEndless:     db "  ENDLESS   ", $FF

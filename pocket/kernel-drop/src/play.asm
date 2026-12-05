@@ -4,75 +4,74 @@
 ; Play screen:  D-pad left/right moves the cloud, up/down raises/lowers it
 ;               (higher = drops scatter more). A = one drop. Hold B = pour.
 ;               After a long pour the cloud is tired for a moment (turns pale).
-;               Start = pause. Select = moisture view (exact water numbers).
-; Six seeds sit on the soil, each with a thirst gauge above it. The soil slowly
-; dries them out. Keep a seed's water in its "just right" zone (the ticks on its
-; gauge) long enough and it SPROUTS. Too dry for too long and it WILTS; too wet
-; for too long and it FLOODS. Sprout 4 of 6 to clear the stage.
+;               Start = pause. Select = tip view (a water gauge by each bud).
+;
+; A seed sits in the soil. Its growing tip (the bud) drinks every drop that
+; hits it, and once it has enough water the plant grows one piece: usually up,
+; sometimes leaning left or right. Now and then it BRANCHES: a new bud heads
+; off sideways, so there are several buds to keep watered and you have to move
+; the cloud around. A bud left dry too long WILTS and stops growing. The
+; screen scrolls up to follow the plant. Grow it to the stage's goal height to
+; clear the stage; if every bud wilts first, the stage is lost.
+;
+; Bugs fly in and chew the stem. Splash a bug to knock it off. If it chews all
+; the way through, everything above the bite falls off and is lost (height and
+; points), and the stump becomes a new bud.
+;
+; How the plant is stored (see main.asm):
+;   wGrid   which tile is in every spot of the 20 x 64 world (0 = sky)
+;   wCells  the list of pieces in the order they grew: column, row, the piece
+;           it grew from (its "parent"), and which edges join other pieces
+;   wTips   up to 4 buds: which piece, how much water, and so on
+; Because every piece comes after its parent in the list, one pass from the
+; bite onwards finds every piece that falls (a piece falls if its parent falls).
 ; =============================================================================
 
 ; -----------------------------------------------------------------------------
 ; Stage data
 ; -----------------------------------------------------------------------------
-; Seed types: zone low, zone high, water lost per drying, flood time (frames).
-; The gauge pictures' ticks (art/make_gfx.py, ZONES) show the same zones.
-SeedTypes:
-    db 24, 47, 1, 150       ; TYPE_NORMAL
-    db 32, 55, 2, 180       ; TYPE_THIRSTY: wants more, drinks twice as fast
-    db 16, 31, 1,  90       ; TYPE_DELICATE: wants little, floods quickly
-    db 24, 39, 1, 150       ; TYPE_KIP: a narrow zone
+DEF TW_SUN   EQU 1 << TWISTB_SUN
+DEF TW_WIND  EQU 1 << TWISTB_WIND
+DEF TW_BUGS  EQU 1 << TWISTB_BUGS
+DEF TW_SWARM EQU 1 << TWISTB_SWARM
 
-DEF S_N EQU TYPE_NORMAL     ; short names for the table below
-DEF S_T EQU TYPE_THIRSTY
-DEF S_D EQU TYPE_DELICATE
-DEF S_K EQU TYPE_KIP
-DEF TW_SUN EQU 1 << TWISTB_SUN
-DEF TW_WIND EQU 1 << TWISTB_WIND
-DEF TW_CROWS EQU 1 << TWISTB_CROWS
-DEF TW_PUDDLES EQU 1 << TWISTB_PUDDLES
-
-; Story stages (STAGE_SIZE = 13 bytes each):
-;   name text, hint text, twists, frames between dryings, 6 seed types, Kip's seed
+; Story stages (STAGE_SIZE = 9 bytes each): name text, hint text, twists,
+; frames between dryings, goal height, most buds at once, branch odds (of 16).
 StoryStages:
     dw TextStage1, TextHint1
-    db 0, 20
-    db S_N, S_N, S_N, S_N, S_N, S_N, $FF
+    db 0, 24, 16, 2, 3
     dw TextStage2, TextHint2
-    db TW_SUN, 20
-    db S_N, S_T, S_N, S_N, S_T, S_N, $FF
+    db TW_SUN, 22, 22, 3, 4
     dw TextStage3, TextHint3
-    db TW_WIND, 20
-    db S_D, S_N, S_D, S_N, S_D, S_N, $FF
+    db TW_WIND, 22, 26, 3, 4
     dw TextStage4, TextHint4
-    db TW_CROWS, 20
-    db S_N, S_T, S_D, S_N, S_T, S_D, $FF
+    db TW_BUGS, 22, 30, 3, 4
     dw TextStage5, TextHint5
-    db TW_PUDDLES | TW_SUN, 20
-    db S_D, S_N, S_D, S_D, S_N, S_D, $FF
+    db TW_BUGS | TW_SWARM | TW_SUN, 22, 36, 4, 5
     dw TextStage6, TextHint6
-    db TW_SUN | TW_WIND | TW_CROWS, 20
-    db S_N, S_T, S_D, S_K, S_T, S_N, 3      ; seed 3 (under the cloud's start) is Kip's
+    db TW_SUN | TW_WIND | TW_BUGS, 20, 44, 4, 5   ; Kip's stage (the last one)
 StoryStagesEnd:
     ASSERT StoryStagesEnd - StoryStages == STAGE_SIZE * STORY_STAGES
 
-PURGE S_N, S_T, S_D, S_K, TW_SUN, TW_WIND, TW_CROWS, TW_PUDDLES
-
 ; Endless: which twists may appear, for stage 1, 2, 3, 4 and 5+.
 EndlessTwists:
-    db 0, %0001, %0011, %0111, %1111
+    db 0, TW_SUN, TW_SUN | TW_WIND, TW_SUN | TW_WIND | TW_BUGS
+    db TW_SUN | TW_WIND | TW_BUGS | TW_SWARM
 
-TextStage1: db " FIRST RAIN ", $FF
-TextHint1:  db "WATER 3 OF 5", $FF
+PURGE TW_SUN, TW_WIND, TW_BUGS, TW_SWARM
+
+TextStage1: db "FIRST SPROUT", $FF
+TextHint1:  db "GROW TO 16  ", $FF
 TextStage2: db " SUNNY DAY  ", $FF
 TextHint2:  db "SUN DRIES UP", $FF
 TextStage3: db "   WINDY    ", $FF
 TextHint3:  db "AIM UPWIND  ", $FF
-TextStage4: db "   CROWS    ", $FF
-TextHint4:  db "SPLASH THEM ", $FF
-TextStage5: db "  PUDDLES   ", $FF
-TextHint5:  db "WET SPREADS ", $FF
-TextStage6: db "  KIP SEED  ", $FF
-TextHint6:  db "SPROUT KIP! ", $FF
+TextStage4: db "    BUGS    ", $FF
+TextHint4:  db "SPLASH BUGS ", $FF
+TextStage5: db "  TWO BUGS  ", $FF
+TextHint5:  db "AND SUN TOO ", $FF
+TextStage6: db "  KIP CORN  ", $FF
+TextHint6:  db "GROW TO 44  ", $FF
 
 ; -----------------------------------------------------------------------------
 ; Starting a stage
@@ -83,15 +82,22 @@ TextHint6:  db "SPROUT KIP! ", $FF
 StartStage:
     call ScreenOff
     call ClearSprites
-    call DrawPlayScreen
     ld a, STATE_PLAY
     ld [wGameState], a
-    ; Clear every round variable (wRoundStart ... wRoundEnd in main.asm).
+    ; Clear every round variable (wRoundStart ... wRoundEnd in main.asm) and
+    ; the whole plant.
     ld hl, wRoundStart
     ld bc, wRoundEnd - wRoundStart
     xor a
     call MemFill
+    ld hl, wGrid
+    ld bc, wPlantEnd - wGrid
+    xor a
+    call MemFill
     ld [wTuneTimer], a      ; stop any tune still playing
+    ld a, $FF
+    ld [wRowJobs], a        ; no rows waiting to be drawn
+    ld [wRowJobs + 1], a
     ld a, CLOUD_START_X
     ld [wCloudX], a
     ld a, CLOUD_START_Y
@@ -102,37 +108,47 @@ StartStage:
     ld [wSunTimer], a
     ld a, 1
     ld [wWindTimer], a      ; a windy stage picks its first wind right away
-    ld a, CROW_WAIT
-    ld [wCrowTimer], a
+    ld a, BUG_WAIT / 2
+    ld [wBugs + B_TIMER], a ; the first bug comes after about 2.5 seconds
+    ld a, BUG_WAIT + 60
+    ld [wBugs + BUG_SIZE + B_TIMER], a
     call StopMusic
     call LoadStage
+    call PlantSeed
     ; The screen is off, so everything can be drawn right now.
+    call DrawPlayScreen
     call DrawMessage
     call DrawMessage2
-    call BuildSeedTiles
-    call CopySeedTiles
     call BuildHud
     call DrawHud
+    call OpenPanel
+    ldh [rWY], a
+    ld a, [wCamY]
+    ldh [rSCY], a
+    call UpdateScreenSpots
     call DrawPlaySprites
     QUEUE_SFX SFXB_START
-    jp ScreenOn
+    jp ScreenOnPlay
 
-; LoadStage: seed types, twists, drying speed and the stage's texts.
+; LoadStage: twists, drying speed, goal, and the stage's texts.
 LoadStage:
-    ld a, NUM_SEEDS
-    ld [wSeedCount], a
+    xor a
+    ld [wKipStage], a
     ld a, [wMode]
     and a
     jr nz, .endless
     ; Story: hl = StoryStages + stage * STAGE_SIZE
     ld hl, StoryStages
     ld a, [wStage]
+    cp STORY_STAGES - 1
+    jr c, .notKip
+    ld b, a
+    ld a, 1
+    ld [wKipStage], a       ; the last stage: Kip's corn grows on top
+    ld a, b
+.notKip
     and a
-    jr nz, .laterStory
-    ld a, 5                 ; First Rain gives the player more room to aim.
-    ld [wSeedCount], a
-    jr .found
-.laterStory
+    jr z, .found
     ld b, a
     ld de, STAGE_SIZE
 .mul
@@ -158,19 +174,13 @@ LoadStage:
     ld [wStageFlags], a
     ld a, [hli]
     ld [wStageDry], a
-    ld de, wSeeds + S_TYPE
-    ld b, NUM_SEEDS
-.types
     ld a, [hli]
-    ld [de], a
-    ld a, e
-    add a, SEED_SIZE
-    ld e, a
-    dec b
-    jr nz, .types
+    ld [wTarget], a
+    ld a, [hli]
+    ld [wMaxTips], a
     ld a, [hl]
-    ld [wKipSeed], a
-    jr .fillWater
+    ld [wBranchOdds], a
+    ret
 
 .endless
     ; Twists: none on stage 1, then a random mix that grows (EndlessTwists).
@@ -198,24 +208,26 @@ LoadStage:
     ld a, 12
 .dry
     ld [wStageDry], a
-    ; Random seed types: normal, thirsty or delicate.
-    ld hl, wSeeds + S_TYPE
-    ld b, NUM_SEEDS
-.randomType
-    call NextRandom
-    and 3
-    cp 3
-    jr nz, .storeType
-    xor a                   ; 3 -> normal (so normal comes up more often)
-.storeType
-    ld [hl], a
-    ld a, l
-    add a, SEED_SIZE
-    ld l, a
-    dec b
-    jr nz, .randomType
-    ld a, $FF
-    ld [wKipSeed], a
+    ; Goal: 16 on stage 1, 4 more each stage, at most 56.
+    ld a, [wStage]
+    cp 10
+    jr c, .goal
+    ld a, 10
+.goal
+    add a, a
+    add a, a
+    add a, 16
+    ld [wTarget], a
+    ; Buds: 3 at once on stages 1-2, then 4.
+    ld a, [wStage]
+    cp 2
+    ld a, 3
+    jr c, .tips
+    inc a
+.tips
+    ld [wMaxTips], a
+    ld a, 4
+    ld [wBranchOdds], a
     ; "  STAGE nn  " built in RAM, then "  ENDLESS   ".
     ld hl, wMsgBuf
     ld de, TextStageNum
@@ -231,38 +243,130 @@ LoadStage:
     ld de, wMsgBuf
     call SetMessage
     ld de, TextEndless
-    call SetMessage2
+    jp SetMessage2
 
-.fillWater
-    ; Every seed starts growing and a little dry (the rest was cleared).
-    ld hl, wSeeds + S_WATER
-    ld b, NUM_SEEDS
-.water
-    ld [hl], WATER_START
-    ld a, l
-    add a, SEED_SIZE
-    ld l, a
-    dec b
-    jr nz, .water
-    ret
-
-; DrawPlayScreen: soil across the bottom (screen off only).
-DrawPlayScreen:
-    call ClearMap
-    ld hl, SCRN0 + SCRN_VY * SOIL_ROW
-    ld bc, 20
+; PlantSeed: the soil, the seed (the first piece of plant, and the first bud)
+; and the camera looking at it.
+PlantSeed:
+    ; Soil across the bottom two rows of the world.
+    ld b, GROUND_ROW
+    ld c, 0
+    call GridAddress
+    ld bc, WORLD_COLS
     ld a, TILE_SOIL_TOP
     call MemFill
-    ld hl, SCRN0 + SCRN_VY * (SOIL_ROW + 1)
-    ld bc, 20
+    ld b, GROUND_ROW + 1
+    ld c, 0
+    call GridAddress
+    ld bc, WORLD_COLS
     ld a, TILE_SOIL
+    call MemFill
+    ; The dotted goal line, right across the sky.
+    ld a, [wTarget]
+    ld b, a
+    ld a, GROUND_ROW
+    sub b
+    ld [wGoalRow], a
+    ld b, a
+    ld c, 0
+    call GridAddress
+    ld bc, WORLD_COLS
+    ld a, TILE_GOAL
+    call MemFill
+    ; A faint puff of cloud every 7 rows, at a random column, so you can see
+    ; the sky go by as the screen scrolls.
+    ld b, 3
+.puff
+    ld a, [wGoalRow]
+    cp b
+    jr z, .nextPuff
+    call NextRandom
+    and 15
+    inc a
+    ld c, a                 ; column 1-16
+    call GridAddress
+    ld [hl], TILE_PUFF
+    inc hl
+    ld [hl], TILE_PUFF + 1
+.nextPuff
+    ld a, b
+    add a, 7
+    ld b, a
+    cp ROOT_ROW - 6
+    jr c, .puff
+    ; The seed: piece 0, joined down into the soil.
+    ld b, ROOT_ROW
+    ld c, ROOT_COL
+    ld d, $FF               ; no parent
+    ld e, PLANT_DOWN
+    call AddCell
+    ld a, ROOT_ROW
+    ld [wTopRow], a
+    ld a, GROUND_ROW - ROOT_ROW
+    ld [wHeight], a
+    ; Bud 0 sits on it.
+    ld hl, wTips
+    ld [hl], TIP_GROWING
+    inc l
+    ld [hl], 0              ; T_CELL: piece 0
+    inc l
+    ld [hl], START_WATER    ; T_WATER
+    xor a
+    call RenderCell
+    ; Point the camera straight at it (no gliding at the start).
+    call CameraTarget       ; bc = where the camera wants to be
+    ld a, c
+    ld [wCamY], a
+    ld a, b
+    ld [wCamY + 1], a
+    call CamRowOf
+    ld [wCamRow], a
+    jp UpdateGroundY
+
+; DrawPlayScreen: the visible rows of the world, and a blank bottom panel
+; (screen off only).
+DrawPlayScreen:
+    call ClearMap
+    ld a, [wCamRow]
+    ld c, a
+    ld b, 19                ; 17 rows show, plus a spare at each end
+.row
+    ld a, c
+    cp WORLD_ROWS
+    jr nc, .rowsDone
+    push bc
+    call DrawWorldRow
+    pop bc
+    inc c
+    dec b
+    jr nz, .row
+.rowsDone
+    ld hl, wRowDirty        ; everything visible is drawn now
+    ld bc, WORLD_ROWS
+    xor a
+    call MemFill
+    ld hl, SCRN1            ; the panel: score bar and two message rows
+    ld bc, SCRN_VY * 3
+    xor a
     jp MemFill
 
+; OpenPanel / ClosePanel: slide the two message rows of the bottom panel
+; into / out of view (the window moves at the next VBlank). Returns a = new top.
+OpenPanel:
+    ld a, PANEL_OPEN
+    ld [wPanelY], a
+    ret
+ClosePanel:
+    ld a, PANEL_SHUT
+    ld [wPanelY], a
+    ret
+
 ; -----------------------------------------------------------------------------
-; The score bar (row 0) and the wind and sun pictures (rows 1-2)
+; The score bar (top row of the bottom panel)
 ; -----------------------------------------------------------------------------
 
-; BuildHud: prepare "STAGE nn SCORE sssss" in wHudBuf; drawn at the next VBlank.
+; BuildHud: prepare "STAGE nn hh/gg sssss" in wHudBuf (stage, height, goal,
+; score); drawn at the next VBlank.
 BuildHud:
     ld hl, wHudBuf
     ld de, TextHud
@@ -275,6 +379,18 @@ BuildHud:
     ld [hl], b
     inc hl
     ld [hl], a
+    ld a, [wHeight]
+    call TwoDigits
+    ld hl, wHudBuf + 9
+    ld [hl], b
+    inc hl
+    ld [hl], a
+    ld a, [wTarget]
+    call TwoDigits
+    ld hl, wHudBuf + 12
+    ld [hl], b
+    inc hl
+    ld [hl], a
     ld hl, wHudBuf + 15
     ld de, wScore
     call PrintScore
@@ -282,12 +398,12 @@ BuildHud:
     ld [wHudDirty], a
     ret
 
-; DrawHud: copy the score bar, the wind arrows and the sun onto the screen.
+; DrawHud: copy the score bar into the window layer's top row.
 ; Only called when video memory is safe (VBlank or screen off).
 DrawHud:
     xor a
     ld [wHudDirty], a
-    ld hl, SCRN0
+    ld hl, SCRN1
     ld de, wHudBuf
     ld b, 20
 .copy
@@ -296,32 +412,6 @@ DrawHud:
     ld [hli], a
     dec b
     jr nz, .copy
-    ; Wind: two arrows at the start of row 1 (blank when calm).
-    ld hl, SCRN0 + SCRN_VY
-    ld a, [wHudWind]
-    ld [hli], a
-    ld [hl], a
-    ; Sun: 2x2 tiles in the top-right corner (rows 1-2), or blank.
-    ld hl, SCRN0 + SCRN_VY + 18
-    ld a, [wSunOut]
-    and a
-    jr z, .noSun
-    ld a, TILE_SUN
-    ld [hli], a
-    inc a
-    ld [hl], a
-    inc a
-    ld hl, SCRN0 + SCRN_VY * 2 + 18
-    ld [hli], a
-    inc a
-    ld [hl], a
-    ret
-.noSun
-    ld [hli], a
-    ld [hl], a
-    ld hl, SCRN0 + SCRN_VY * 2 + 18
-    ld [hli], a
-    ld [hl], a
     ret
 
 ; AddScore: add a (BCD, in tens of points) to the score, and redraw the bar.
@@ -343,6 +433,30 @@ AddScore:
 .ok
     jp BuildHud
 
+; SubScore: take a (a plain count, not BCD) tens of points off the score,
+; never below 0, and redraw the bar.
+SubScore:
+    and a
+    jp z, BuildHud
+    ld c, a
+.one
+    ld hl, wScore
+    ld a, [hli]
+    or [hl]
+    jp z, BuildHud          ; already 0
+    dec hl
+    ld a, [hl]
+    sub 1
+    daa                     ; daa also fixes up a subtraction
+    ld [hli], a
+    ld a, [hl]
+    sbc a, 0                ; borrow from the high byte
+    daa
+    ld [hl], a
+    dec c
+    jr nz, .one
+    jp BuildHud
+
 ; -----------------------------------------------------------------------------
 ; Every frame on the play screen
 ; -----------------------------------------------------------------------------
@@ -362,19 +476,20 @@ UpdatePlay:
     ld [wIntroTimer], a
     and a
     jp nz, DrawPlaySprites
-    ; Intro over: clear the texts and start the music.
-    ld de, TextBlank12
-    call SetMessage
-    ld de, TextBlank12
-    call SetMessage2
+    ; Intro over: tuck the messages away and start the music.
+    call ClosePanel
     ld hl, SongPlay
     jp StartMusic
 
 .noIntro
-    ; --- Round over: Start goes on (next stage, retry, ending or title). ---
+    ; --- Round over: falling pieces finish; Start goes on. ---
     ld a, [wGameOver]
     and a
     jr z, .playing
+    call MovePieces
+    call PrepareRowJobs
+    call DrawPlaySprites
+    call DrawKipOnCorn
     ld a, [wJoyPressed]
     bit PADB_START, a
     jp nz, NextAfterResult
@@ -385,23 +500,27 @@ UpdatePlay:
     ld a, [wJoyPressed]
     bit PADB_START, a
     jr z, .noPause
+    QUEUE_SFX SFXB_PAUSE
+    xor a
+    ldh [rNR30], a          ; hush the music (it carries on with the next note)
     ld a, [wPaused]
     xor 1
     ld [wPaused], a
+    jr z, .unpause
     ld de, TextPause
-    jr nz, .showPause
-    ld de, TextBlank12
-.showPause
-    QUEUE_SFX SFXB_PAUSE
     call SetMessage
-    xor a
-    ldh [rNR30], a          ; hush the music (it carries on with the next note)
+    ld de, TextBlank12
+    call SetMessage2
+    call OpenPanel
+    jr .noPause
+.unpause
+    call ClosePanel
 .noPause
     ld a, [wPaused]
     and a
     ret nz                  ; paused: nothing moves
 
-    ; Select: moisture view on / off.
+    ; Select: tip view on / off.
     ld a, [wJoyPressed]
     bit PADB_SELECT, a
     jr z, .noSelect
@@ -412,11 +531,14 @@ UpdatePlay:
     call MoveCloud
     call MakeRain
     call UpdateWind
+    call UpdateCamera
+    call UpdateScreenSpots
     call MoveDrops
     call UpdateSun
-    call UpdateCrow
-    call UpdateSeeds
-    call BuildSeedTiles
+    call UpdateBugs
+    call MovePieces
+    call UpdateTips
+    call PrepareRowJobs
     jp DrawPlaySprites
 
 ; NextAfterResult: Start was pressed on the result.
@@ -574,13 +696,13 @@ SpawnDrop:
     add a, 12
     ld [hli], a
     ; How far drops can scatter, from the cloud's height:
-    ;   low (Y >= 44): 0, middle (Y >= 28): 0-3, high: 0-7 pixels.
+    ;   low (Y >= 32): 0, middle (Y >= 16): 0-3, high: 0-7 pixels.
     ld a, [wCloudY]
     ld c, 0
-    cp 44
+    cp 32
     jr nc, .gotSpread
     ld c, 3
-    cp 28
+    cp 16
     jr nc, .gotSpread
     ld c, 7
 .gotSpread
@@ -598,8 +720,9 @@ SpawnDrop:
     ld [hl], a
     ret
 
-; MoveDrops: every drop falls (and drifts in the wind). A drop that hits the
-; crow scares it away; a drop that reaches the soil waters the seed below.
+; MoveDrops: every drop falls (and drifts in the wind). A drop that hits a
+; bug knocks it off; a drop that hits a bud waters it; a drop that reaches the
+; soil (or the bottom panel) is gone.
 MoveDrops:
     ld hl, wDrops
     ld b, MAX_DROPS
@@ -613,18 +736,16 @@ MoveDrops:
     add a, e
     ld [hl], a
     call DropWind
-    call DropHitsCrow
+    call DropHitsBug
     jr c, .gone
+    call DropHitsTip
+    jr c, .gone
+    ld a, [wGroundY]
+    ld e, a
     ld a, [hl]
-    cp SOIL_Y - 4
+    add a, 6                ; the drop's bottom
+    cp e
     jr c, .stillFalling
-    push hl                 ; hit the soil: whatever seed is under it drinks
-    push bc
-    inc hl
-    ld a, [hl]
-    call WaterAt
-    pop bc
-    pop hl
 .gone
     ld [hl], 0              ; Y = 0: the drop is gone
     jr .next
@@ -694,41 +815,1944 @@ DropWind:
     pop hl
     ret
 
-; DropHitsCrow: hl = a drop. Returns carry set if it hit the crow (which then
-; flies away). Keeps hl, b and c.
-DropHitsCrow:
-    ld a, [wCrowState]
+; DropHitsTip: hl = a drop. If it hits a growing bud, the bud drinks and the
+; drop is used up: returns carry set. Keeps hl, b and c.
+;   A hit: the drop's bottom is in the bud's top 10 pixels, and the drop's
+;   middle is within 2 pixels of the bud's 8-pixel-wide spot.
+DropHitsTip:
+    push bc
+    push hl
+    ld a, [hli]
+    add a, 6
+    ld d, a                 ; d = the drop's bottom
+    ld a, [hl]
+    add a, 6
+    ld e, a                 ; e = the drop's middle + 2
+    ld hl, wTipScreen
+    ld c, 0                 ; c = which tip
+.loop
+    ld a, [hli]             ; tip's Y on screen (0 = not a growing bud on screen)
     and a
-    ret z                   ; no crow (and a clears carry)
-    cp CROW_LEAVE
-    jr nc, .miss            ; already leaving
-    ; Hit if the drop's middle (its corner + 4) is inside the crow's 16x16 box.
-    ld a, [wCrowY]
-    ld d, a
-    ld a, [hl]
-    add a, 4
-    sub d
-    cp 16
-    jr nc, .miss
-    ld a, [wCrowX]
-    ld d, a
+    jr z, .skip
+    ld b, a
+    ld a, d
+    sub b
+    cp 10
+    jr nc, .skip
+    ld b, [hl]              ; tip's X
+    ld a, e
+    sub b
+    cp 12
+    jr c, .hit
+.skip
     inc hl
+    inc c
+    ld a, c
+    cp MAX_TIPS
+    jr nz, .loop
+    pop hl
+    pop bc
+    and a                   ; carry clear: no hit
+    ret
+.hit
+    ld a, c
+    call TipAddress
+    inc l
+    inc l                   ; T_WATER
     ld a, [hl]
-    dec hl
-    add a, 4
-    sub d
-    cp 16
-    jr nc, .miss
-    ld a, CROW_LEAVE
-    ld [wCrowState], a
-    QUEUE_SFX2 SFX2B_SCARE
+    add a, DROP_WATER
+    cp WATER_MAX + 1
+    jr c, .store
+    ld a, WATER_MAX
+.store
+    ld [hli], a
+    ld [hl], 0              ; T_DRY: not dry any more
+    QUEUE_SFX SFXB_SPLASH
+    pop hl
+    pop bc
     scf
     ret
-.miss
+
+; DropHitsBug: hl = a drop. If it hits a bug that's flying in or chewing, the
+; bug is knocked off (and you get 10 points): returns carry set.
+; Keeps hl, b and c.
+DropHitsBug:
+    push bc
+    push hl
+    ld a, [hli]
+    add a, 4
+    ld d, a                 ; d = the drop's middle, down
+    ld a, [hl]
+    add a, 4
+    ld e, a                 ; e = the drop's middle, across
+    ld c, 0                 ; c = which bug
+.loop
+    ld a, c
+    ld hl, wBugY
+    ADD_A_TO_HL
+    ld a, [hl]              ; the bug's top on screen (0 = off screen)
+    and a
+    jr z, .next
+    ld b, a
+    ld a, d
+    sub b
+    cp 16
+    jr nc, .next
+    ld a, c
+    call BugAddress
+    ld a, [hl]
+    cp BUG_FLY
+    jr z, .checkX
+    cp BUG_CHEW
+    jr nz, .next
+.checkX
+    inc l                   ; B_X
+    ld a, [hl]
+    dec l
+    ld b, a
+    ld a, e
+    sub b
+    cp 16
+    jr nc, .next
+    ; Hit! Knock it off.
+    ld [hl], BUG_FALL
+    ld a, l
+    add a, B_FALL
+    ld l, a
+    ld [hl], 0
+    QUEUE_SFX2 SFX2B_SCARE
+    ld a, 1
+    call AddScore
+    pop hl
+    pop bc
+    scf
+    ret
+.next
+    inc c
+    ld a, c
+    cp MAX_BUGS
+    jr nz, .loop
+    pop hl
+    pop bc
+    and a                   ; carry clear: no hit
+    ret
+
+; -----------------------------------------------------------------------------
+; Camera and drawing the world
+; -----------------------------------------------------------------------------
+
+; Times8: hl = a * 8.
+Times8:
+    ld l, a
+    ld h, 0
+    add hl, hl
+    add hl, hl
+    add hl, hl
+    ret
+
+; RowToScreen: a = a world row. Returns a = that row's top on screen. Carry
+; set if it isn't on screen (above it, or 144 or lower). Keeps bc and de.
+RowToScreen:
+    push de
+    call Times8
+    ld a, [wCamY]
+    ld e, a
+    ld a, [wCamY + 1]
+    ld d, a
+    ld a, l
+    sub e
+    ld l, a
+    ld a, h
+    sbc a, d
+    pop de
+    jr nz, .off             ; above the screen, or 256 or more below
+    ld a, l
+    cp 144
+    ccf                     ; carry set if 144 or more
+    ret
+.off
+    scf
+    ret
+
+; CameraTarget: bc = where the camera wants to be (world pixel at the top of
+; the screen). It keeps the top of the plant about 80 pixels down the screen,
+; but moves down a bit if the lowest bud would drop out of view, as long as the
+; top stays at least 56 pixels down (below the rain cloud).
+CameraTarget:
+    ld a, [wTopRow]
+    call Times8             ; hl = the top of the plant, in world pixels
+    push hl
+    ld de, -80
+    add hl, de              ; carry set if it didn't go below 0
+    jr c, .t1
+    ld hl, 0
+.t1
+    ld b, h
+    ld c, l                 ; bc = top of plant - 80
+    push bc
+    call LowestTipRow       ; a = the lowest growing bud's row (0 = none)
+    pop bc
+    and a
+    jr z, .noLow
+    call Times8
+    ld de, -120
+    add hl, de
+    jr nc, .noLow           ; it's near the top of the world anyway
+    ; bc = the bigger of bc and hl
+    ld a, h
+    cp b
+    jr c, .noLow
+    jr nz, .useLow
+    ld a, l
+    cp c
+    jr c, .noLow
+.useLow
+    ld b, h
+    ld c, l
+.noLow
+    pop hl
+    ld de, -56
+    add hl, de
+    jr c, .t2
+    ld hl, 0
+.t2
+    ; bc = the smaller of bc and hl (top of plant - 56)
+    ld a, h
+    cp b
+    jr c, .useCap
+    jr nz, .capOk
+    ld a, l
+    cp c
+    jr nc, .capOk
+.useCap
+    ld b, h
+    ld c, l
+.capOk
+    ; never past the bottom of the world
+    ld a, b
+    cp HIGH(CAM_MAX)
+    jr c, .maxOk
+    jr nz, .useMax
+    ld a, c
+    cp LOW(CAM_MAX)
+    jr c, .maxOk
+.useMax
+    ld bc, CAM_MAX
+.maxOk
+    ret
+
+; UpdateCamera: glide the camera toward its target, 1 pixel per frame (2 if
+; it's far away), and mark the row that scrolls into view for drawing.
+UpdateCamera:
+    call CameraTarget
+    ld a, [wCamY]
+    ld l, a
+    ld a, [wCamY + 1]
+    ld h, a
+    ; de = target - camera
+    ld a, c
+    sub l
+    ld e, a
+    ld a, b
+    sbc a, h
+    ld d, a
+    jr c, .up               ; target is higher up (smaller)
+    or e
+    jr z, .moved            ; already there
+    inc hl                  ; down 1...
+    ld a, d
+    and a
+    jr nz, .down2
+    ld a, e
+    cp 16
+    jr c, .moved
+.down2
+    inc hl                  ; ...or 2 when 16 or more away
+    jr .moved
+.up
+    dec hl                  ; up 1...
+    ld a, d
+    inc a
+    jr nz, .up2             ; 256 or more away
+    ld a, e
+    cp $F1                  ; -15 or closer
+    jr nc, .moved
+.up2
+    dec hl                  ; ...or 2
+.moved
+    ld a, l
+    ld [wCamY], a
+    ld a, h
+    ld [wCamY + 1], a
+    ld b, h
+    ld c, l
+    call CamRowOf
+    ld hl, wCamRow
+    cp [hl]
+    jr z, UpdateGroundY
+    ld [hl], a
+    ; A new row is scrolling in, at the top or the bottom: mark both edges.
+    call MarkRowDirty
+    add a, 17
+    call MarkRowDirty
+    ; fall through to UpdateGroundY
+
+; UpdateGroundY: where the soil starts on screen (drops stop there), or the
+; top of the score bar if the soil is lower than that.
+UpdateGroundY:
+    ld a, GROUND_ROW
+    call RowToScreen
+    jr c, .low
+    cp PANEL_SHUT
+    jr c, .store
+.low
+    ld a, PANEL_SHUT
+.store
+    ld [wGroundY], a
+    ret
+
+; CamRowOf: a = bc / 8 (the world row at the top of the screen).
+CamRowOf:
+    ld a, c
+    srl b
+    rra
+    srl b
+    rra
+    srl b
+    rra
+    ret
+
+; MarkRowDirty: world row a must be redrawn. Keeps every register.
+MarkRowDirty:
+    cp WORLD_ROWS
+    ret nc
+    push hl
+    push af
+    ld hl, wRowDirty
+    ADD_A_TO_HL
+    ld [hl], 1
+    pop af
+    pop hl
+    ret
+
+; PrepareRowJobs: pick up to two rows on screen that need drawing, for the
+; next VBlank (see VBlankJobs in main.asm). Rows that are off screen wait
+; until they scroll into view.
+PrepareRowJobs:
+    ld a, [wCamRow]
+    ld c, a                 ; c = row to look at
+    ld b, 19                ; the rows that can be on screen
+.loop
+    ld a, c
+    cp WORLD_ROWS
+    ret nc
+    ld hl, wRowDirty
+    ADD_A_TO_HL
+    ld a, [hl]
+    and a
+    jr z, .next
+    ld a, [wRowJobs]
+    cp $FF
+    jr z, .job0
+    ld a, [wRowJobs + 1]
+    cp $FF
+    ret nz                  ; both jobs taken: the rest wait for next frame
+    ld [hl], 0
+    ld a, c
+    ld [wRowJobs + 1], a
+    jr .next
+.job0
+    ld [hl], 0
+    ld a, c
+    ld [wRowJobs], a
+.next
+    inc c
+    dec b
+    jr nz, .loop
+    ret
+
+; DrawWorldRow: copy world row a onto the background map, at map row a % 32.
+; Only called when video memory is safe (VBlank or screen off).
+DrawWorldRow:
+    ld b, a
+    ld c, 0
+    call GridAddress
+    ld d, h
+    ld e, l                 ; de = the row in wGrid
+    ld a, b
+    and 31
+    ld l, a
+    ld h, 0
+    add hl, hl
+    add hl, hl
+    add hl, hl
+    add hl, hl
+    add hl, hl              ; hl = map row * 32
+    ld a, h
+    add a, HIGH(SCRN0)
+    ld h, a
+    ld b, WORLD_COLS
+.copy
+    ld a, [de]
+    inc de
+    ld [hli], a
+    dec b
+    jr nz, .copy
+    ret
+
+; UpdateScreenSpots: where each growing bud and each bug is on screen this
+; frame (so drops can hit them, and sprites can be drawn).
+UpdateScreenSpots:
+    ld de, wTipScreen
+    ld hl, wTips
+    ld b, MAX_TIPS
+.tip
+    push hl
+    push bc
+    ld bc, 0                ; b = X, c = Y (0 = not on screen)
+    ld a, [hl]
+    cp TIP_GROWING
+    jr nz, .storeTip
+    inc l
+    ld a, [hl]              ; T_CELL
+    call CellAddress
+    ld a, [hli]             ; column
+    add a, a
+    add a, a
+    add a, a
+    ld b, a                 ; X = column * 8
+    ld a, [hl]              ; row
+    call RowToScreen
+    jr c, .storeTip
+    ld c, a
+.storeTip
+    ld a, c
+    ld [de], a
+    inc de
+    ld a, b
+    ld [de], a
+    inc de
+    pop bc
+    pop hl
+    ld a, l
+    add a, TIP_SIZE
+    ld l, a
+    dec b
+    jr nz, .tip
+
+    ld de, wBugY
+    ld hl, wBugs
+    ld b, MAX_BUGS
+.bug
+    ld c, 0
+    ld a, [hl]
+    and a
+    jr z, .storeBug         ; BUG_AWAY
+    push hl
+    inc l
+    inc l
+    ld a, [hl]              ; B_ROW
+    call RowToScreen
+    pop hl
+    jr c, .storeBug
+    sub 4                   ; the bug is 16 tall, centred on the row
+    jr c, .storeBug
+    jr z, .storeBug
+    ld c, a
+.storeBug
+    ld a, c
+    ld [de], a
+    inc de
+    ld a, l
+    add a, BUG_SIZE
+    ld l, a
+    dec b
+    jr nz, .bug
+    ret
+
+; -----------------------------------------------------------------------------
+; The plant
+; -----------------------------------------------------------------------------
+
+; CellAddress: hl = wCells + a * 4 (piece a). Keeps bc and de.
+CellAddress:
+    push de
+    ld l, a
+    ld h, 0
+    add hl, hl
+    add hl, hl
+    ld de, wCells
+    add hl, de
+    pop de
+    ret
+
+; GridAddress: hl = the spot in wGrid for row b, column c. Keeps bc and de.
+GridAddress:
+    push de
+    ld l, b
+    ld h, 0
+    add hl, hl
+    add hl, hl              ; row * 4
+    ld d, h
+    ld e, l
+    add hl, hl
+    add hl, hl              ; row * 16
+    add hl, de              ; row * 20
+    ld e, c
+    ld d, 0
+    add hl, de
+    ld de, wGrid
+    add hl, de
+    pop de
+    ret
+
+; TipAddress / BugAddress: hl = tip a / bug a. Keep bc and de.
+TipAddress:
+    add a, a
+    add a, a
+    add a, a                ; 8 bytes each
+    add a, LOW(wTips)
+    ld l, a
+    ld h, HIGH(wTips)       ; all tips are in one page (checked in main.asm)
+    ret
+BugAddress:
+    add a, a
+    add a, a
+    add a, a
+    add a, LOW(wBugs)
+    ld l, a
+    ld h, HIGH(wBugs)
+    ret
+    ASSERT TIP_SIZE == 8 && BUG_SIZE == 8
+
+; AddCell: add a piece at row b, column c, grown from piece d, with joins e.
+; Returns a = its number, or carry set if there's no room for more pieces.
+AddCell:
+    ld a, [wCellCount]
+    cp MAX_CELLS
+    jr nc, .full
+    push af
+    call CellAddress
+    ld [hl], c
+    inc hl
+    ld [hl], b
+    inc hl
+    ld [hl], d
+    inc hl
+    ld [hl], e
+    ld hl, wCellCount
+    inc [hl]
+    pop af
+    and a                   ; carry clear
+    ret
+.full
+    scf
+    ret
+
+; IsFree: carry set if the spot at row b, column c is inside the playing
+; area (columns 1-18, rows 1 to just above the soil) and has no plant in it.
+; Keeps bc and de.
+IsFree:
+    ld a, c
+    dec a
+    cp WORLD_COLS - 2
+    jr nc, .no
+    ld a, b
+    dec a
+    cp GROUND_ROW - 1
+    jr nc, .no
+    call GridAddress
+    ld a, [hl]
+    cp TILE_STEM            ; sky, a puff of cloud or the goal line: free
+    jr nc, .no
+    scf
+    ret
+.no
     and a                   ; carry clear
     ret
 
-; DrawPlaySprites: the cloud (slots 0-3), the drops (4-11), the crow (12-15).
+; TryDir: is the spot next to row b, column c, in direction d, free?
+; Carry set if it is. The spot is left in wTmpRow / wTmpCol. Keeps bc and de.
+TryDir:
+    push bc
+    ld a, d
+    cp PLANT_UP
+    jr nz, .notUp
+    dec b
+    jr .check
+.notUp
+    cp PLANT_LEFT
+    jr nz, .right
+    dec c
+    jr .check
+.right
+    inc c
+.check
+    ld a, b
+    ld [wTmpRow], a
+    ld a, c
+    ld [wTmpCol], a
+    call IsFree
+    pop bc
+    ret
+
+; Opposite: a = a join (PLANT_xxx). Returns the join on the other side.
+Opposite:
+    cp PLANT_UP
+    jr nz, .notUp
+    ld a, PLANT_DOWN
+    ret
+.notUp
+    cp PLANT_DOWN
+    jr nz, .notDown
+    ld a, PLANT_UP
+    ret
+.notDown
+    cp PLANT_LEFT
+    ld a, PLANT_RIGHT
+    ret z
+    ld a, PLANT_LEFT
+    ret
+
+; FindTipOf: is there a bud (growing or wilted) on piece a? Carry set if so,
+; with hl = that tip. Keeps bc and de.
+FindTipOf:
+    push bc
+    ld c, a
+    ld hl, wTips
+    ld b, MAX_TIPS
+.loop
+    ld a, [hl]
+    and a
+    jr z, .next             ; TIP_NONE
+    inc l
+    ld a, [hl]              ; T_CELL
+    dec l
+    cp c
+    jr z, .found
+.next
+    ld a, l
+    add a, TIP_SIZE
+    ld l, a
+    dec b
+    jr nz, .loop
+    pop bc
+    and a                   ; carry clear
+    ret
+.found
+    pop bc
+    scf
+    ret
+
+; FreeTip: a = a tip slot that can be used for a new bud: an empty one, or
+; else a wilted one. Carry set if there are none.
+FreeTip:
+    ld c, TIP_NONE
+    call .look
+    ret nc
+    ld c, TIP_WILTED
+.look
+    ld hl, wTips
+    ld b, 0
+.loop
+    ld a, [hl]
+    cp c
+    jr z, .found
+    ld a, l
+    add a, TIP_SIZE
+    ld l, a
+    inc b
+    ld a, b
+    cp MAX_TIPS
+    jr nz, .loop
+    scf
+    ret
+.found
+    ld a, b
+    and a                   ; carry clear
+    ret
+
+; CountGrowing: a = how many buds are growing.
+CountGrowing:
+    ld hl, wTips
+    ld bc, (MAX_TIPS << 8) | 0  ; b = tips to look at, c = count
+.loop
+    ld a, [hl]
+    cp TIP_GROWING
+    jr nz, .next
+    inc c
+.next
+    ld a, l
+    add a, TIP_SIZE
+    ld l, a
+    dec b
+    jr nz, .loop
+    ld a, c
+    ret
+
+; LowestTipRow: a = the row of the lowest growing bud (0 if none).
+LowestTipRow:
+    ld hl, wTips
+    ld b, MAX_TIPS
+    ld c, 0
+.loop
+    ld a, [hl]
+    cp TIP_GROWING
+    jr nz, .next
+    push hl
+    inc l
+    ld a, [hl]              ; T_CELL
+    call CellAddress
+    inc hl
+    ld a, [hl]              ; its row
+    pop hl
+    cp c
+    jr c, .next
+    ld c, a
+.next
+    ld a, l
+    add a, TIP_SIZE
+    ld l, a
+    dec b
+    jr nz, .loop
+    ld a, c
+    ret
+
+; RenderCell: work out piece a's tile and put it in wGrid (drawn when its row
+; is next drawn). A bud shows how it's doing (fine, thirsty or wilted) and
+; which side it grew from; any other piece is a stem joining its neighbours,
+; and every other stem piece has leaves. Keeps bc and de.
+RenderCell:
+    push bc
+    push de
+    ld e, a
+    call CellAddress
+    ld a, [hli]
+    ld c, a                 ; c = column
+    ld a, [hli]
+    ld b, a                 ; b = row
+    inc hl
+    ld d, [hl]              ; d = joins
+    ld a, e
+    call FindTipOf
+    jr nc, .stem
+    ; --- A bud. Look: 2 wilted, 1 thirsty, 0 fine. ---
+    ld a, [hl]
+    ld e, 2
+    cp TIP_WILTED
+    jr z, .look
+    inc l
+    inc l                   ; T_WATER
+    ld a, [hl]
+    dec l
+    dec l
+    ld e, 1
+    cp THIRSTY_AT
+    jr c, .look
+    ld e, 0
+.look
+    ld a, l
+    add a, T_LOOK
+    ld l, a
+    ld [hl], e              ; remember how it's drawn
+    ; Which side it grew from: 0 below, 1 left, 2 right.
+    ld a, d
+    ld d, 0
+    bit 1, a                ; PLANT_DOWN
+    jr nz, .join
+    inc d
+    bit 2, a                ; PLANT_LEFT
+    jr nz, .join
+    inc d
+.join
+    ld a, e
+    add a, a
+    add a, e                ; look * 3
+    add a, d
+    add a, TILE_BUD
+    jr .store
+.stem
+    ld a, c
+    add a, b                ; column + row
+    and 1
+    ld a, d
+    jr nz, .plain
+    add a, 16               ; the leafy version (every other piece)
+.plain
+    add a, TILE_STEM
+.store
+    ld e, a
+    call GridAddress
+    ld [hl], e
+    ld a, b
+    call MarkRowDirty
+    pop de
+    pop bc
+    ret
+
+; UpdateTips: drying, wilting and growing, once per frame. Then: has the
+; plant reached the goal, or has every bud wilted?
+UpdateTips:
+    ; Is it time for the buds to dry a little? (Twice as often in the sun.)
+    ld a, [wStageDry]
+    ld b, a
+    ld a, [wSunOut]
+    and a
+    jr z, .noSun
+    srl b
+.noSun
+    ld hl, wDryTick
+    inc [hl]
+    ld a, [hl]
+    cp b
+    ld a, 0
+    jr c, .noDry
+    ld [hl], a              ; restart the count...
+    inc a                   ; ...and dry this frame
+.noDry
+    ld [wDryNow], a
+
+    xor a
+    ld [wTipIndex], a
+.tip
+    call TipAddress
+    ld a, [hl]
+    cp TIP_GROWING
+    jr nz, .next
+    inc l
+    inc l                   ; T_WATER
+    ld a, [wDryNow]
+    and a
+    jr z, .wet
+    ld a, [hl]
+    and a
+    jr z, .wet
+    dec [hl]
+.wet
+    ld a, [hl]
+    inc l                   ; T_DRY
+    and a
+    jr nz, .hasWater
+    ; --- No water at all: wilts if it stays that way. ---
+    inc [hl]
+    ld a, [hl]
+    cp WILT_TIME
+    jr c, .look
+    ld a, l
+    sub T_DRY
+    ld l, a
+    ld [hl], TIP_WILTED
+    QUEUE_SFX SFXB_WILT
+    inc l
+    ld a, [hl]              ; T_CELL
+    call RenderCell
+    jr .next
+.hasWater
+    ld [hl], 0              ; any water resets the dry timer
+    dec l                   ; T_WATER
+    cp GROW_AT
+    jr c, .look
+    sub GROW_COST           ; enough water: grow one piece
+    ld [hl], a
+    call GrowTip
+.look
+    ; Redraw the bud if it changed between fine and thirsty.
+    ld a, [wTipIndex]
+    call TipAddress
+    ld a, [hl]
+    cp TIP_GROWING
+    jr nz, .next            ; it got stuck while growing (already redrawn)
+    inc l
+    ld c, [hl]              ; c = its piece
+    inc l
+    ld a, [hl]              ; water
+    ld b, 1
+    cp THIRSTY_AT
+    jr c, .gotLook
+    ld b, 0
+.gotLook
+    ld a, l
+    add a, T_LOOK - T_WATER
+    ld l, a
+    ld a, [hl]
+    cp b
+    jr z, .next
+    ld a, c
+    call RenderCell
+.next
+    ld a, [wTipIndex]
+    inc a
+    ld [wTipIndex], a
+    cp MAX_TIPS
+    jr nz, .tip
+
+    ; Tall enough? The stage is cleared.
+    ld a, [wTarget]
+    ld b, a
+    ld a, [wHeight]
+    cp b
+    jr c, .notYet
+    ld a, 1
+    jp FinishRound
+.notYet
+    ; Any bud still growing? If not, the stage is lost.
+    call CountGrowing
+    and a
+    ret nz
+    jp FinishRound          ; a = 0: not cleared
+
+; GrowTip: bud wTipIndex has enough water: grow one piece. Usually straight
+; up, sometimes leaning left or right; a new branch first heads sideways for a
+; few pieces. If there's no room anywhere, the bud is stuck (counts as wilted).
+GrowTip:
+    ld a, [wTipIndex]
+    call TipAddress
+    inc l
+    ld a, [hl]              ; T_CELL
+    ld [wTmpCell], a
+    call CellAddress
+    ld a, [hli]
+    ld c, a                 ; c = column
+    ld b, [hl]              ; b = row
+    ; Which way?
+    ld a, [wTipIndex]
+    call TipAddress
+    ld a, l
+    add a, T_STEPS
+    ld l, a
+    ld a, [hl]
+    and a
+    jr z, .choose
+    dec [hl]                ; a branch heading sideways
+    dec l                   ; T_SIDE
+    ld d, [hl]
+    jr .try
+.choose
+    ld d, PLANT_UP
+    ld a, [wHeight]
+    cp 4
+    jr c, .try              ; a young plant always grows straight up
+    call NextRandom
+    ld e, a
+    and 7
+    jr nz, .try             ; 7 times in 8: up
+    ld d, PLANT_LEFT        ; 1 in 8: lean left or right
+    bit 3, e
+    jr z, .try
+    ld d, PLANT_RIGHT
+.try
+    call TryDir
+    jr c, .grow
+    ld d, PLANT_UP
+    call TryDir
+    jr c, .grow
+    ld d, PLANT_LEFT
+    call TryDir
+    jr c, .grow
+    ld d, PLANT_RIGHT
+    call TryDir
+    jr c, .grow
+.stuck
+    ld a, [wTipIndex]
+    call TipAddress
+    ld [hl], TIP_WILTED
+    ld a, [wTmpCell]
+    jp RenderCell
+.grow
+    ld a, d
+    ld [wTmpDir], a
+    call Opposite
+    ld e, a                 ; the new piece joins back the other way
+    ld a, [wTmpRow]
+    ld b, a
+    ld a, [wTmpCol]
+    ld c, a
+    ld a, [wTmpCell]
+    ld d, a
+    call AddCell
+    jr c, .stuck            ; no room for more pieces
+    ld [wTmpNew], a
+    ; The bud moves on to the new piece.
+    ld e, a
+    ld a, [wTipIndex]
+    call TipAddress
+    inc l
+    ld [hl], e              ; T_CELL
+    ld a, l
+    add a, T_SINCE - T_CELL
+    ld l, a
+    inc [hl]
+    ; The old piece joins the new one.
+    ld a, [wTmpCell]
+    call CellAddress
+    inc hl
+    inc hl
+    inc hl                  ; C_JOINS
+    ld a, [wTmpDir]
+    or [hl]
+    ld [hl], a
+    ld a, [wTmpCell]
+    call RenderCell
+    ld a, [wTmpNew]
+    call RenderCell
+    ; Taller than before?
+    ld a, [wTmpRow]
+    ld b, a
+    ld a, [wTopRow]
+    cp b
+    jr c, .notTaller
+    jr z, .notTaller
+    ld a, b
+    ld [wTopRow], a
+    ld a, GROUND_ROW
+    sub b
+    ld [wHeight], a
+.notTaller
+    QUEUE_SFX2 SFX2B_MENU
+    ld a, 1                 ; 10 points a piece
+    call AddScore
+    ; Growing straight up can start a branch from the old piece.
+    ld a, [wTmpDir]
+    cp PLANT_UP
+    ret nz
+    ; fall through to TryBranch
+
+; TryBranch: maybe start a new branch from piece wTmpCell, sideways. Only if
+; this bud has grown 3 pieces since it last branched, the stage allows
+; another bud, and the dice say so (wBranchOdds out of 16).
+TryBranch:
+    ld a, [wTipIndex]
+    call TipAddress
+    ld a, l
+    add a, T_SINCE
+    ld l, a
+    ld a, [hl]
+    cp 3
+    ret c
+    call CountGrowing
+    ld b, a
+    ld a, [wMaxTips]
+    cp b
+    ret z
+    ret c
+    call NextRandom
+    and 15
+    ld b, a
+    ld a, [wBranchOdds]
+    cp b
+    ret c
+    ret z
+    call FreeTip
+    ret c
+    ld [wTmpTip], a
+    ; Left or right of the old piece, whichever is free (random first).
+    ld a, [wTmpCell]
+    call CellAddress
+    ld a, [hli]
+    ld c, a
+    ld b, [hl]
+    call NextRandom
+    ld d, PLANT_LEFT
+    and 1
+    jr z, .side
+    ld d, PLANT_RIGHT
+.side
+    call TryDir
+    jr c, .ok
+    ld a, d
+    xor PLANT_LEFT | PLANT_RIGHT
+    ld d, a                 ; the other side
+    call TryDir
+    ret nc
+.ok
+    ld a, d
+    ld [wTmpDir], a
+    call Opposite
+    ld e, a
+    ld a, [wTmpRow]
+    ld b, a
+    ld a, [wTmpCol]
+    ld c, a
+    ld a, [wTmpCell]
+    ld d, a
+    call AddCell
+    ret c
+    ld [wTmpNew], a
+    ; The old piece joins the branch.
+    ld a, [wTmpCell]
+    call CellAddress
+    inc hl
+    inc hl
+    inc hl
+    ld a, [wTmpDir]
+    or [hl]
+    ld [hl], a
+    ; A new bud on the branch, heading sideways for 2 or 3 more pieces.
+    ld a, [wTmpTip]
+    call TipAddress
+    ld [hl], TIP_GROWING
+    inc l
+    ld a, [wTmpNew]
+    ld [hli], a             ; T_CELL
+    ld [hl], START_WATER    ; T_WATER
+    inc l
+    ld [hl], 0              ; T_DRY
+    inc l
+    ld a, [wTmpDir]
+    ld [hli], a             ; T_SIDE
+    call NextRandom
+    and 1
+    add a, 2
+    ld [hli], a             ; T_STEPS
+    xor a
+    ld [hli], a             ; T_SINCE
+    ld [hl], a              ; T_LOOK
+    ; The bud that branched starts counting again.
+    ld a, [wTipIndex]
+    call TipAddress
+    ld a, l
+    add a, T_SINCE
+    ld l, a
+    ld [hl], 0
+    ld a, [wTmpCell]
+    call RenderCell
+    ld a, [wTmpNew]
+    call RenderCell
+    QUEUE_SFX SFXB_SPROUT
+    ld a, 1
+    jp AddScore
+
+; CutPlant: a bug bit through piece a. That piece and everything that grew
+; from it falls off: gone from the map, buds on it lost, points taken away.
+; The piece it grew from (the stump) becomes a new bud if nothing else grows
+; from it.
+CutPlant:
+    ld [wTmpCell], a
+    ; 1. Which pieces fall? wGone[i] = 1 for each. A piece falls if its parent
+    ;    falls, and parents always come first in the list, so one pass will do.
+    ld hl, wGone
+    ld bc, MAX_CELLS
+    xor a
+    call MemFill
+    ld a, [wTmpCell]
+    ld hl, wGone
+    ADD_A_TO_HL
+    ld [hl], 1
+    ld a, [wTmpCell]
+    inc a
+    ld e, a                 ; e = piece to look at
+.mark
+    ld a, [wCellCount]
+    cp e
+    jr z, .marked
+    jr c, .marked
+    ld a, e
+    call CellAddress
+    inc hl
+    inc hl
+    ld a, [hl]              ; its parent
+    ld hl, wGone
+    ADD_A_TO_HL
+    ld b, [hl]
+    ld a, e
+    ld hl, wGone
+    ADD_A_TO_HL
+    ld [hl], b
+    inc e
+    jr .mark
+.marked
+    ; 2. The stump no longer joins the bitten piece.
+    ld a, [wTmpCell]
+    call CellAddress
+    ld a, [hli]
+    ld c, a                 ; c = bitten piece's column
+    ld a, [hli]
+    ld b, a                 ; b = its row
+    ld a, [hl]
+    ld [wTmpNew], a         ; the stump
+    call CellAddress
+    ld a, [hli]
+    ld d, a                 ; d = stump's column
+    ld a, [hli]
+    ld e, a                 ; e = stump's row
+    inc hl                  ; C_JOINS
+    ld a, b
+    cp e
+    ld a, ~PLANT_UP & $0F   ; the bitten piece was above the stump...
+    jr c, .unjoin
+    ld a, c
+    cp d
+    ld a, ~PLANT_LEFT & $0F ; ...left of it...
+    jr c, .unjoin
+    ld a, ~PLANT_RIGHT & $0F ; ...or right of it
+.unjoin
+    and [hl]
+    ld [hl], a
+    ; 3. Take the fallen pieces off the map; a few tumble down as sprites.
+    xor a
+    ld [wTmpCount], a
+    ld e, 0
+.remove
+    ld a, [wCellCount]
+    cp e
+    jr z, .removed
+    ld a, e
+    ld hl, wGone
+    ADD_A_TO_HL
+    ld a, [hl]
+    and a
+    jr z, .nextRemove
+    ld a, e
+    call CellAddress
+    ld a, [hli]
+    ld c, a
+    ld b, [hl]
+    call GridAddress
+    ld a, [wGoalRow]
+    cp b
+    ld a, 0                 ; sky again...
+    jr nz, .sky
+    ld a, TILE_GOAL         ; ...or the goal line
+.sky
+    ld [hl], a
+    ld a, b
+    call MarkRowDirty
+    call SpawnPiece
+    ld hl, wTmpCount
+    inc [hl]
+.nextRemove
+    inc e
+    jr .remove
+.removed
+    ; 4. Buds on fallen pieces are lost.
+    ld hl, wTips
+    ld b, MAX_TIPS
+.tips
+    ld a, [hl]
+    and a
+    jr z, .nextTip
+    inc l
+    ld a, [hl]              ; T_CELL
+    dec l
+    push hl
+    ld hl, wGone
+    ADD_A_TO_HL
+    ld a, [hl]
+    pop hl
+    and a
+    jr z, .nextTip
+    ld [hl], TIP_NONE
+.nextTip
+    ld a, l
+    add a, TIP_SIZE
+    ld l, a
+    dec b
+    jr nz, .tips
+    ; 5. Close the gaps in the list. Each piece that stays moves down to its
+    ;    new number d; wGone[old number] becomes the new number ($FF: fell).
+    ld de, 0                ; d = new number, e = old number
+.pack
+    ld a, [wCellCount]
+    cp e
+    jr z, .packed
+    ld a, e
+    ld hl, wGone
+    ADD_A_TO_HL
+    ld a, [hl]
+    and a
+    jr z, .keep
+    ld [hl], $FF
+    jr .nextPack
+.keep
+    ld [hl], d
+    push de
+    ld a, d
+    call CellAddress
+    ld b, h
+    ld c, l                 ; bc = where it goes
+    ld a, e
+    call CellAddress        ; hl = where it is now
+    ld a, [hli]
+    ld [bc], a              ; column
+    inc bc
+    ld a, [hli]
+    ld [bc], a              ; row
+    inc bc
+    ld a, [hli]             ; parent: use its new number
+    cp $FF
+    jr z, .root
+    push hl
+    ld hl, wGone
+    ADD_A_TO_HL
+    ld a, [hl]
+    pop hl
+.root
+    ld [bc], a
+    inc bc
+    ld a, [hl]
+    ld [bc], a              ; joins
+    pop de
+    inc d
+.nextPack
+    inc e
+    jr .pack
+.packed
+    ld a, d
+    ld [wCellCount], a
+    ; 6. Buds and bugs use the new numbers too.
+    ld hl, wTips
+    ld b, MAX_TIPS
+.renumberTip
+    ld a, [hl]
+    and a
+    jr z, .nextRenumber
+    inc l
+    ld a, [hl]
+    push hl
+    ld hl, wGone
+    ADD_A_TO_HL
+    ld a, [hl]
+    pop hl
+    ld [hl], a
+    dec l
+.nextRenumber
+    ld a, l
+    add a, TIP_SIZE
+    ld l, a
+    dec b
+    jr nz, .renumberTip
+    ld hl, wBugs
+    ld b, MAX_BUGS
+.renumberBug
+    ld a, [hl]
+    cp BUG_FLY
+    jr z, .bugWants
+    cp BUG_CHEW
+    jr nz, .nextBug
+.bugWants
+    ld a, l
+    add a, B_CELL
+    ld l, a
+    ld a, [hl]
+    push hl
+    ld hl, wGone
+    ADD_A_TO_HL
+    ld a, [hl]
+    pop hl
+    ld [hl], a
+    ld c, a
+    ld a, l
+    sub B_CELL
+    ld l, a
+    ld a, c
+    cp $FF
+    jr nz, .nextBug
+    ld [hl], BUG_LEAVE      ; its piece fell: nothing left to chew
+.nextBug
+    ld a, l
+    add a, BUG_SIZE
+    ld l, a
+    dec b
+    jr nz, .renumberBug
+    ; 7. The stump: if nothing grows from it any more, it's a new bud.
+    ld a, [wTmpNew]
+    ld hl, wGone
+    ADD_A_TO_HL
+    ld a, [hl]
+    ld [wTmpNew], a         ; the stump's new number
+    call CellAddress
+    inc hl
+    inc hl
+    inc hl
+    ld a, [hl]              ; its joins
+    ld b, a
+    dec a
+    and b                   ; 0 if only one join is left (one bit set)
+    jr nz, .notStump
+    ld a, [wTmpNew]
+    call FindTipOf
+    jr c, .notStump         ; already has a bud
+    call FreeTip
+    jr c, .notStump         ; no tip slot free
+    call TipAddress
+    ld [hl], TIP_GROWING
+    inc l
+    ld a, [wTmpNew]
+    ld [hli], a             ; T_CELL
+    ld [hl], START_WATER
+    inc l
+    xor a
+    ld [hli], a             ; T_DRY
+    ld [hli], a             ; T_SIDE
+    ld [hli], a             ; T_STEPS
+    ld [hli], a             ; T_SINCE
+    ld [hl], a              ; T_LOOK
+.notStump
+    ld a, [wTmpNew]
+    call RenderCell
+    ; 8. New height; the fallen pieces cost their points.
+    call FindTopRow
+    ld a, [wTmpCount]
+    ld b, a
+    ld a, [wLost]
+    add a, b
+    jr nc, .lost
+    ld a, 255
+.lost
+    ld [wLost], a
+    ld a, [wTmpCount]
+    call SubScore
+    QUEUE_SFX2 SFX2B_SNAP
+    ret
+
+; FindTopRow: the plant's highest row and its height, from the list of pieces.
+FindTopRow:
+    ld a, [wCellCount]
+    ld b, a
+    ld c, ROOT_ROW
+    ld hl, wCells + C_ROW
+.loop
+    ld a, [hl]
+    cp c
+    jr nc, .next
+    ld c, a
+.next
+    inc hl
+    inc hl
+    inc hl
+    inc hl
+    dec b
+    jr nz, .loop
+    ld a, c
+    ld [wTopRow], a
+    ld a, GROUND_ROW
+    sub c
+    ld [wHeight], a
+    jp BuildHud
+
+; SpawnPiece: a falling piece of plant (sprite) from row b, column c, if it's
+; on screen and a sprite slot is free. Keeps bc and de.
+SpawnPiece:
+    push bc
+    push de
+    ld a, b
+    call RowToScreen
+    jr c, .done
+    and a
+    jr nz, .y
+    inc a                   ; Y = 0 would mean "unused"
+.y
+    ld d, a
+    ld hl, wPieces
+    ld b, MAX_PIECES
+.find
+    ld a, [hl]
+    and a
+    jr z, .found
+    inc hl
+    inc hl
+    inc hl
+    dec b
+    jr nz, .find
+    jr .done
+.found
+    ld [hl], d              ; Y
+    inc hl
+    ld a, c
+    add a, a
+    add a, a
+    add a, a
+    ld [hli], a             ; X = column * 8
+    ld [hl], 8              ; speed: starts very slow
+.done
+    pop de
+    pop bc
+    ret
+
+; MovePieces: falling pieces speed up as they fall and sway a little.
+MovePieces:
+    ld hl, wPieces
+    ld b, MAX_PIECES
+.loop
+    ld a, [hl]
+    and a
+    jr z, .next
+    push hl
+    inc hl
+    inc hl                  ; speed
+    ld a, [hl]
+    cp 48
+    jr nc, .fast
+    inc a
+    ld [hl], a
+.fast
+    swap a
+    and $0F                 ; whole pixels this frame
+    ld c, a
+    pop hl
+    ld a, [hl]
+    add a, c
+    cp PANEL_SHUT
+    jr c, .store
+    xor a                   ; reached the bottom: gone
+.store
+    ld [hl], a
+    ld a, [wFrameCount]
+    and 7
+    jr nz, .next
+    inc hl                  ; sway: right for 8 frames, then left
+    ld a, [wFrameCount]
+    bit 3, a
+    ld a, [hl]
+    jr z, .swayRight
+    dec a
+    dec a
+.swayRight
+    inc a
+    ld [hl], a
+    dec hl
+.next
+    inc hl
+    inc hl
+    inc hl
+    dec b
+    jr nz, .loop
+    ret
+
+; -----------------------------------------------------------------------------
+; Bugs
+; -----------------------------------------------------------------------------
+
+; UpdateBugs: bugs pick a piece of stem on screen, fly in, and chew. Bug 2
+; only comes out in "swarm" stages. Everything moves every other frame.
+UpdateBugs:
+    ld a, [wStageFlags]
+    bit TWISTB_BUGS, a
+    ret z
+    ld a, [wFrameCount]
+    rra
+    ret c
+    xor a
+    ld [wBugIndex], a
+    call UpdateOneBug
+    ld a, [wStageFlags]
+    bit TWISTB_SWARM, a
+    ret z
+    ld a, 1
+    ld [wBugIndex], a
+    ; fall through to UpdateOneBug
+
+UpdateOneBug:
+    ld a, [wBugIndex]
+    call BugAddress
+    ld a, [hl]
+    and a
+    jr z, .away
+    cp BUG_FLY
+    jr z, .fly
+    cp BUG_CHEW
+    jr z, .chew
+    cp BUG_LEAVE
+    jr z, .leave
+    ; --- Splashed: tumble down off the screen. ---
+    ld a, l
+    add a, B_FALL
+    ld l, a
+    ld a, [hl]
+    add a, 3
+    ld [hl], a
+    cp 144
+    ret c
+    ld a, l
+    sub B_FALL
+    ld l, a
+    jp BugGone
+
+    ; --- Away: wait, then pick a piece of stem. ---
+.away
+    ld a, l
+    add a, B_TIMER
+    ld l, a
+    dec [hl]
+    ret nz
+    ld a, l
+    sub B_TIMER
+    ld l, a
+    jp PickBugTarget
+
+    ; --- Flying in. ---
+.fly
+    inc l                   ; B_X
+    ld b, [hl]
+    ld a, l
+    add a, B_GOALX - B_X
+    ld l, a
+    ld c, [hl]
+    ld a, l
+    sub B_GOALX - B_X
+    ld l, a
+    ld a, b
+    cp c
+    jr z, .arrived
+    jr c, .flyRight
+    dec [hl]
+    ld b, 1                 ; facing left
+    jr .face
+.flyRight
+    inc [hl]
+    ld b, 0                 ; facing right
+.face
+    ld a, l
+    add a, B_DIR - B_X
+    ld l, a
+    ld [hl], b
+    ret
+.arrived
+    dec l
+    ld [hl], BUG_CHEW
+    ld a, l
+    add a, B_TIMER
+    ld l, a
+    ld [hl], CHEW_TIME
+    ret
+
+    ; --- Chewing: when the time runs out, the stem breaks. ---
+.chew
+    ld a, l
+    add a, B_TIMER
+    ld l, a
+    dec [hl]
+    ret nz
+    ld a, l
+    sub B_TIMER
+    ld l, a
+    ld [hl], BUG_LEAVE
+    ld a, l
+    add a, B_CELL
+    ld l, a
+    ld a, [hl]
+    jp CutPlant
+
+    ; --- Leaving: fly off the nearest edge. ---
+.leave
+    inc l                   ; B_X
+    ld a, [hl]
+    cp BUG_RIGHT_X / 2
+    jr c, .leaveLeft
+    add a, 2
+    ld [hl], a
+    ld b, 0
+    cp BUG_RIGHT_X
+    jr c, .face
+    dec l
+    jr BugGone
+.leaveLeft
+    sub 2
+    jr c, .goneLeft
+    ld [hl], a
+    ld b, 1
+    jr .face
+.goneLeft
+    dec l
+    ; fall through to BugGone
+
+; BugGone: hl = a bug. It's off the screen: wait 5 to 7 seconds for the next.
+BugGone:
+    ld [hl], BUG_AWAY
+    ld a, l
+    add a, B_TIMER
+    ld l, a
+    call NextRandom
+    and 63
+    add a, BUG_WAIT
+    ld [hl], a
+    ret
+
+; PickBugTarget: hl = a bug. Pick a piece of stem on screen (not the seed or
+; the piece just above it, and not one the other bug wants), and fly in to it
+; from a random side. If none turns up in 8 tries, look again in a second.
+PickBugTarget:
+    push hl
+    ld d, 8                 ; tries
+.try
+    call NextRandom
+    ld e, a
+    ld a, [wCellCount]
+    ld c, a
+    ld a, e
+.mod                        ; a = random number % number of pieces
+    cp c
+    jr c, .gotPiece
+    sub c
+    jr .mod
+.gotPiece
+    cp 2
+    jr c, .nextTry
+    ld e, a                 ; e = the piece
+    call BugWants
+    jr c, .nextTry
+    ld a, e
+    call CellAddress
+    ld a, [hli]
+    ld c, a                 ; c = column
+    ld b, [hl]              ; b = row
+    ld a, b
+    call RowToScreen
+    jr c, .nextTry
+    cp 32
+    jr c, .nextTry          ; too close to the top
+    cp 112
+    jr c, .picked
+.nextTry
+    dec d
+    jr nz, .try
+    pop hl
+    ld a, l
+    add a, B_TIMER
+    ld l, a
+    ld [hl], 30
+    ret
+.picked
+    pop hl
+    ld [hl], BUG_FLY
+    inc l                   ; B_X
+    call NextRandom
+    and 1
+    jr z, .fromLeft
+    ld [hl], BUG_RIGHT_X
+    ld d, 1                 ; facing left
+    jr .side
+.fromLeft
+    ld [hl], 0
+    ld d, 0                 ; facing right
+.side
+    inc l
+    ld [hl], b              ; B_ROW
+    inc l
+    ld [hl], e              ; B_CELL
+    inc l
+    inc l
+    ld [hl], d              ; B_DIR
+    inc l
+    ld [hl], 0              ; B_FALL
+    inc l
+    ld a, c
+    add a, a
+    add a, a
+    add a, a
+    sub 4
+    ld [hl], a              ; B_GOALX: centred on the piece
+    QUEUE_SFX2 SFX2B_CAW
+    ret
+    ASSERT B_X == 1 && B_ROW == 2 && B_CELL == 3 && B_DIR == 5 && B_FALL == 6 && B_GOALX == 7
+
+; BugWants: carry set if a bug is flying to or chewing piece a. Keeps bc, de.
+BugWants:
+    push bc
+    ld c, a
+    ld hl, wBugs
+    ld b, MAX_BUGS
+.loop
+    ld a, [hl]
+    cp BUG_FLY
+    jr z, .check
+    cp BUG_CHEW
+    jr nz, .next
+.check
+    push hl
+    ld a, l
+    add a, B_CELL
+    ld l, a
+    ld a, [hl]
+    pop hl
+    cp c
+    jr z, .yes
+.next
+    ld a, l
+    add a, BUG_SIZE
+    ld l, a
+    dec b
+    jr nz, .loop
+    pop bc
+    and a                   ; carry clear
+    ret
+.yes
+    pop bc
+    scf
+    ret
+
+; -----------------------------------------------------------------------------
+; Twists: sun and wind
+; -----------------------------------------------------------------------------
+
+; UpdateSun: the sun comes out and goes away every 5 seconds.
+UpdateSun:
+    ld a, [wStageFlags]
+    bit TWISTB_SUN, a
+    ret z
+    ld a, [wFrameCount]
+    rra
+    ret c                   ; only every other frame
+    ld hl, wSunTimer
+    dec [hl]
+    ret nz
+    ld [hl], SUN_TIME
+    ld a, [wSunOut]
+    xor 1
+    ld [wSunOut], a
+    ret
+
+; UpdateWind: every 4 seconds the wind picks a direction: left or right.
+UpdateWind:
+    ld a, [wStageFlags]
+    bit TWISTB_WIND, a
+    ret z
+    ld a, [wFrameCount]
+    rra
+    ret c                   ; only every other frame
+    ld hl, wWindTimer
+    dec [hl]
+    ret nz
+    ld [hl], WIND_TIME
+    call NextRandom
+    and 1
+    ld a, 1                 ; 0: blowing right
+    ld b, TILE_ARROW_R
+    jr z, .set
+    ld a, $FF               ; 1: blowing left (-1)
+    ld b, TILE_ARROW_L
+.set
+    ld [wWind], a
+    ld a, b
+    ld [wHudWind], a
+    ret
+
+; -----------------------------------------------------------------------------
+; End of a round
+; -----------------------------------------------------------------------------
+
+; FinishRound: a = 1 if the plant reached the goal, 0 if every bud wilted.
+FinishRound:
+    ld [wResult], a
+    ld a, 1
+    ld [wGameOver], a
+    call StopMusic
+    xor a
+    ld [wBugs + B_STATE], a ; the bugs go home
+    ld [wBugs + BUG_SIZE + B_STATE], a
+    ld [wBugY], a
+    ld [wBugY + 1], a
+    ld [wMoistureView], a
+    ld a, [wResult]
+    and a
+    jr z, .failed
+    ld a, [wKipStage]
+    and a
+    jr z, .cleared
+    ; Kip's stage: the top of the stalk becomes Kip's corn!
+    call PutEarOnTop
+    call BigClear
+    QUEUE_SFX2 SFX2B_KIP
+    ld de, TextKipReady
+    jr .show
+.cleared
+    ld a, [wLost]
+    and a
+    ld de, TextStageClear
+    jr nz, .show
+    ld a, 5                 ; no bites at all: 50 bonus points
+    call AddScore
+    call BigClear
+    ld de, TextNoBites
+    jr .show
+.failed
+    ld a, [wMode]
+    and a
+    ld de, TextTryAgain     ; Story: try the stage again
+    jr z, .show
+    ld de, TextGameOver     ; Endless: the run is over
+.show
+    call SetMessage
+    ld de, TextPressStart12
+    call SetMessage2
+    call OpenPanel
+    QUEUE_SFX SFXB_RESULT
+    ret
+
+; PutEarOnTop: the highest piece of the plant turns into Kip's corn.
+PutEarOnTop:
+    ld a, [wCellCount]
+    ld b, a
+    ld hl, wCells
+    ld a, [wTopRow]
+    ld d, a
+.find
+    inc hl
+    ld a, [hld]             ; this piece's row
+    cp d
+    jr z, .found
+    inc hl
+    inc hl
+    inc hl
+    inc hl
+    dec b
+    jr nz, .find
+    ret
+.found
+    ld c, [hl]              ; column
+    ld b, d                 ; row
+    call GridAddress
+    ld [hl], TILE_EAR
+    ld a, b
+    call MarkRowDirty
+    ; Remember where it is on screen, so Kip can pop out of it.
+    ld a, c
+    add a, a
+    add a, a
+    add a, a
+    ld [wEarX], a
+    ld a, b
+    call RowToScreen
+    ret c
+    ld [wEarY], a
+    ret
+
+; DrawKipOnCorn: after Kip's stage, Kip bobs on top of his corn (sprite slots
+; 12-15, which the bugs have left free).
+DrawKipOnCorn:
+    ld a, [wEarY]
+    cp 18
+    ret c                   ; no corn (or too near the top to show Kip)
+    sub 16                  ; Kip stands on the ear...
+    ld b, a
+    ld a, [wFrameCount]
+    and %00010000           ; ...and bobs up 2 pixels every 16 frames
+    jr z, .still
+    dec b
+    dec b
+.still
+    ld a, [wEarX]
+    sub 4                   ; Kip is 16 wide, the ear 8: centre him
+    ld c, a
+    ld d, TILE_KIP
+    ld e, 0
+    ld hl, ShadowOAM + SLOT_BUGS * 4
+    jp Draw16x16
+
+; BigClear: a big clear (no bites, or Kip's corn): the screen shakes and a
+; bigger fanfare plays instead of the usual "cleared" tune.
+BigClear:
+    ld a, SHAKE_TIME
+    ld [wShake], a
+    QUEUE_SFX2 SFX2B_BIG
+    ret
+
+; -----------------------------------------------------------------------------
+; Sprites
+; -----------------------------------------------------------------------------
+
+; DrawPlaySprites: cloud (slots 0-3), drops (4-11), bugs (12-19), falling
+; pieces (20-23), tip view gauges (24-27), sun (28-31), wind arrows (32-33).
 DrawPlaySprites:
     ; Tired cloud uses the pale palette (sprite palette 1).
     ld e, 0
@@ -776,741 +2800,187 @@ DrawPlaySprites:
     dec b
     jr nz, .drop
 
-    ; Crow: hl now points at slot 12.
-    ld a, [wCrowState]
-    and a
-    jr nz, .crow
-    ld b, 4
-    jp HideSprites
-.crow
-    ld a, [wCrowY]
-    ld b, a
-    ld a, [wCrowX]
-    ld c, a
-    ld a, [wFrameCount]
-    and %00001000           ; flap: switch pictures every 8 frames
-    ld d, TILE_CROW
-    jr z, .wings
-    ld d, TILE_CROW + 4
-.wings
-    ld a, [wCrowDir]
-    and a
-    ld e, 0
-    jp z, Draw16x16         ; facing right (as drawn)
-    ld e, OAMF_XFLIP
-    jp Draw16x16Flip        ; facing left: mirrored
-
-; -----------------------------------------------------------------------------
-; Twists: sun, wind, crows (puddles are in WaterAt)
-; -----------------------------------------------------------------------------
-
-; UpdateSun: the sun comes out and goes away every 5 seconds.
-UpdateSun:
-    ld a, [wStageFlags]
-    bit TWISTB_SUN, a
-    ret z
-    ld a, [wFrameCount]
-    rra
-    ret c                   ; only every other frame
-    ld hl, wSunTimer
-    dec [hl]
-    ret nz
-    ld [hl], SUN_TIME
-    ld a, [wSunOut]
-    xor 1
-    ld [wSunOut], a
-    ld a, 1
-    ld [wHudDirty], a       ; the sun is drawn with the score bar
-    ret
-
-; UpdateWind: every 4 seconds the wind picks a direction: left or right.
-UpdateWind:
-    ld a, [wStageFlags]
-    bit TWISTB_WIND, a
-    ret z
-    ld a, [wFrameCount]
-    rra
-    ret c                   ; only every other frame
-    ld hl, wWindTimer
-    dec [hl]
-    ret nz
-    ld [hl], WIND_TIME
-    call NextRandom
-    and 1
-    ld a, 1                 ; 0: blowing right
-    ld b, TILE_ARROW_R
-    jr z, .set
-    ld a, $FF               ; 1: blowing left (-1)
-    ld b, TILE_ARROW_L
-.set
-    ld [wWind], a
-    ld a, b
-    ld [wHudWind], a
-    ld a, 1
-    ld [wHudDirty], a
-    ret
-
-; UpdateCrow: a crow picks a growing seed, flies over, lands and pecks. If it
-; pecks long enough the seed is stolen. Splashing it with a drop scares it off.
-; Crows never go for Kip's seed. Everything moves every other frame.
-UpdateCrow:
-    ld a, [wStageFlags]
-    bit TWISTB_CROWS, a
-    ret z
-    ld a, [wFrameCount]
-    rra
-    ret c
-    ld a, [wCrowState]
-    and a
-    jp z, .away
-    cp CROW_FLY
-    jp z, .fly
-    cp CROW_LAND
-    jp z, .land
-    cp CROW_PECK
-    jp z, .peck
-
-    ; --- Leaving: rise to flying height, then fly off the nearest edge. ---
-    ld a, [wCrowY]
-    cp CROW_FLY_Y + 1
-    jr c, .leaveSide
-    dec a
-    ld [wCrowY], a
-    ret
-.leaveSide
-    ld a, [wCrowX]
-    cp CROW_RIGHT_X / 2
-    jr c, .leaveLeft
-    inc a
-    ld [wCrowX], a
-    ld b, 0                 ; facing right
-    cp CROW_RIGHT_X
-    jr c, .face
-    jr .gone
-.leaveLeft
-    and a
-    jr z, .gone
-    dec a
-    ld [wCrowX], a
-    ld b, 1                 ; facing left
-.face
-    ld a, b
-    ld [wCrowDir], a
-    ret
-.gone
-    xor a
-    ld [wCrowState], a      ; CROW_AWAY
-    call NextRandom
-    and 63
-    add a, CROW_WAIT        ; wait 4 to 6 seconds for the next crow
-    ld [wCrowTimer], a
-    ret
-
-    ; --- Away: wait, then pick a seed to go for. ---
-.away
-    ld hl, wCrowTimer
-    dec [hl]
-    ret nz
-    ; Start at a random seed and take the first growing one (not Kip's).
-    call NextRandom
-    and 7
-    cp NUM_SEEDS
-    jr c, .start
-    sub NUM_SEEDS           ; 6 -> 0, 7 -> 1
-.start
-    ld e, a                 ; e = seed to look at
-    ld d, NUM_SEEDS         ; d = seeds left to look at
-.try
-    ld a, [wKipSeed]
-    cp e
-    jr z, .skip
-    ld c, e
-    call SeedAddress
-    ld a, [hl]
-    and a                   ; SEED_GROWING?
-    jr z, .picked
-.skip
-    inc e
-    ld a, e
-    cp NUM_SEEDS
-    jr c, .wrapped
-    ld e, 0
-.wrapped
-    dec d
-    jr nz, .try
-    ld a, 30                ; nothing to steal: look again in a second
-    ld [wCrowTimer], a
-    ret
-.picked
-    ld a, e
-    ld [wCrowTarget], a
-    ; Fly in from a random side.
-    call NextRandom
-    and 1
-    ld a, 0                 ; from the left, facing right
-    ld b, 0
-    jr z, .side
-    ld a, CROW_RIGHT_X      ; from the right, facing left
-    ld b, 1
-.side
-    ld [wCrowX], a
-    ld a, b
-    ld [wCrowDir], a
-    ld a, CROW_FLY_Y
-    ld [wCrowY], a
-    ld a, CROW_FLY
-    ld [wCrowState], a
-    QUEUE_SFX2 SFX2B_CAW
-    ret
-
-    ; --- Flying across to the target seed. ---
-.fly
-    call CrowCheckTarget
-    ret c
-    call CrowTargetX
-    ld b, a
-    ld a, [wCrowX]
-    cp b
-    jr z, .arrived
-    jr c, .flyRight
-    dec a
-    ld [wCrowX], a
-    ld a, 1
-    ld [wCrowDir], a
-    ret
-.flyRight
-    inc a
-    ld [wCrowX], a
-    xor a
-    ld [wCrowDir], a
-    ret
-.arrived
-    ld a, CROW_LAND
-    ld [wCrowState], a
-    ret
-
-    ; --- Dropping down onto the seed. ---
-.land
-    call CrowCheckTarget
-    ret c
-    ld a, [wCrowY]
-    inc a
-    ld [wCrowY], a
-    cp CROW_GROUND_Y
-    ret c
-    ld a, CROW_PECK
-    ld [wCrowState], a
-    ld a, CROW_PECK_TIME
-    ld [wCrowTimer], a
-    ret
-
-    ; --- Pecking: when the time runs out, the seed is gone. ---
-.peck
-    call CrowCheckTarget
-    ret c
-    ld hl, wCrowTimer
-    dec [hl]
-    ret nz
-    ld a, [wCrowTarget]
-    ld c, a
-    call SeedAddress
-    ld [hl], SEED_STOLEN
-    QUEUE_SFX2 SFX2B_CAW
-    ld a, CROW_LEAVE
-    ld [wCrowState], a
-    ret
-
-; CrowCheckTarget: if the target seed isn't growing any more (it sprouted or
-; was lost), the crow gives up and leaves. Returns carry set if it left.
-CrowCheckTarget:
-    ld a, [wCrowTarget]
-    ld c, a
-    call SeedAddress
-    ld a, [hl]
-    and a                   ; still growing? (and a clears carry)
-    ret z
-    ld a, CROW_LEAVE
-    ld [wCrowState], a
-    scf
-    ret
-
-; CrowTargetX: a = the crow's x when it stands centred on its target seed.
-; Seed i is at x = 8 + 24 * i; the crow is 16 wide, so 4 + 24 * i.
-CrowTargetX:
-    ld a, [wCrowTarget]
-    ld b, a
-    ld a, 4
-    inc b
-.mul
-    dec b
-    ret z
-    add a, 24
-    jr .mul
-
-; -----------------------------------------------------------------------------
-; Seeds
-; -----------------------------------------------------------------------------
-
-; WaterAt: a drop landed with its left edge at x = a. If it's over a seed
-; that is still growing, that seed drinks.
-;   Seed i sits at x = 8 + 24*i; its plot is the 16 pixels from x-4 to x+12.
-;   (Drop centre = a + 4, minus the first plot's left edge (4) = a.)
-WaterAt:
-    ld b, a
-    ld a, [wSeedCount]
-    cp NUM_SEEDS
-    ld a, b
-    jr z, .standard
-    ; First Rain spaces plots 32 pixels apart and accepts 24 pixels per plot.
-    ; Shift by 4 so the wider hit area stays centered on the same tile.
-    add a, 4
+    ; Bugs: hl now points at slot 12.
     ld c, 0
-.firstRainPlot
-    cp 32
-    jr c, .firstRainWidth
-    sub 32
-    inc c
-    jr .firstRainPlot
-.firstRainWidth
-    cp 24
-    jr .checkPlot
-.standard
-    ld c, 0                 ; c = which seed
-.divide                     ; a / 24, counting in c, remainder in a
-    cp 24
-    jr c, .gotPlot
-    sub 24
-    inc c
-    jr .divide
-.gotPlot
-    cp PLOT_WIDTH
-.checkPlot
-    ret nc                  ; landed between plots
-    ld a, [wSeedCount]
-    cp c
-    ret c                   ; right of the last plot
-    ret z
-    call SeedAddress        ; hl = this seed
-    ld a, [hl]
-    cp SEED_GROWING
-    ret nz                  ; already sprouted/wilted/flooded: no effect
-    QUEUE_SFX SFXB_SPLASH
-    ; Puddles: if this seed is already too wet, the water spills over and
-    ; both neighbours get some too.
-    ld a, [wStageFlags]
-    bit TWISTB_PUDDLES, a
-    jr z, .drink
-    call LoadSeedType
-    inc l                   ; S_WATER
-    ld a, [wTmpHigh]
-    cp [hl]                 ; carry if water > zone high
-    jr nc, .drink
+.bug
     push bc
-    dec c                   ; left neighbour ($FF if none: AddWater ignores it)
-    ld b, SPILL_WATER
-    call AddWater
-    pop bc
-    push bc
-    inc c                   ; right neighbour
-    ld b, SPILL_WATER
-    call AddWater
-    pop bc
-.drink
-    ld b, DROP_WATER
-    ; fall through to AddWater
-
-; AddWater: seed c drinks b water (only if it exists and is still growing).
-AddWater:
-    ld a, c
-    cp NUM_SEEDS
-    ret nc
-    call SeedAddress
-    ld a, [hl]
-    and a                   ; SEED_GROWING?
-    ret nz
-    inc l                   ; S_WATER
-    ld a, [hl]
-    add a, b
-    cp WATER_MAX + 1
-    jr c, .store
-    ld a, WATER_MAX
-.store
-    ld [hl], a
-    ret
-
-; SeedAddress: hl = wSeeds + c * 8. (Keeps b, c, d, e.)
-SeedAddress:
-    ld a, c
-    add a, a
-    add a, a
-    add a, a                ; c * 8
-    add a, LOW(wSeeds)
-    ld l, a
-    ld h, HIGH(wSeeds)      ; all seeds are in one page (checked in main.asm)
-    ret
-
-; LoadSeedType: hl = a seed. Copies its type's limits into wTmpLow, wTmpHigh,
-; wTmpDryAmt, wTmpFlood. Keeps hl, b and c.
-LoadSeedType:
     push hl
-    ld a, l
-    add a, S_TYPE
-    ld l, a
-    ld a, [hl]
-    add a, a
-    add a, a                ; 4 bytes per type
-    ld hl, SeedTypes
+    ld a, c
+    ld hl, wBugY
     ADD_A_TO_HL
-    ld a, [hli]
-    ld [wTmpLow], a
-    ld a, [hli]
-    ld [wTmpHigh], a
-    ld a, [hli]
-    ld [wTmpDryAmt], a
+    ld b, [hl]              ; b = its top on screen (0 = off screen)
+    ld a, c
+    call BugAddress
+    ld a, b
+    and a
+    jr z, .hideBug
     ld a, [hl]
-    ld [wTmpFlood], a
-    pop hl
-    ret
-
-; UpdateSeeds: drying, growing, wilting and flooding, once per frame.
-UpdateSeeds:
-    ; Is it time for the soil to dry a little? (Twice as often in the sun.)
-    ld a, [wStageDry]
+    and a
+    jr z, .hideBug          ; away
+    cp BUG_FALL
+    jr nz, .notFalling
+    ld a, l
+    add a, B_FALL
+    ld l, a
+    ld a, b
+    add a, [hl]
+    jr c, .hideBug
     ld b, a
+    ld a, l
+    sub B_FALL
+    ld l, a
+.notFalling
+    ld a, b
+    cp PANEL_SHUT - 8
+    jr nc, .hideBug         ; behind the score bar
+    inc l
+    ld c, [hl]              ; c = X
+    ld a, l
+    add a, B_DIR - B_X
+    ld l, a
+    ld d, TILE_BUG          ; wings buzz: new picture every 4 frames
+    ld a, [wFrameCount]
+    and 4
+    jr z, .wings
+    ld d, TILE_BUG + 4
+.wings
+    ld a, [hl]              ; B_DIR
+    pop hl
+    and a
+    ld e, 0
+    jr nz, .flip
+    call Draw16x16          ; facing right (as drawn)
+    jr .nextBug
+.flip
+    ld e, OAMF_XFLIP
+    call Draw16x16Flip      ; facing left: mirrored
+    jr .nextBug
+.hideBug
+    pop hl
+    ld b, 4
+    call HideSprites
+.nextBug
+    pop bc
+    inc c
+    ld a, c
+    cp MAX_BUGS
+    jr nz, .bug
+
+    ; Falling pieces: hl now points at slot 20.
+    ld de, wPieces
+    ld b, MAX_PIECES
+.piece
+    ld a, [de]
+    and a
+    jr z, .hidePiece
+    add a, 16
+    ld [hli], a
+    inc de
+    ld a, [de]
+    add a, 8
+    ld [hli], a
+    inc de
+    inc de
+    ld a, TILE_PIECE
+    ld [hli], a
+    xor a
+    ld [hli], a
+    jr .nextPiece
+.hidePiece
+    xor a
+    ld [hli], a
+    ld [hli], a
+    ld [hli], a
+    ld [hli], a
+    inc de
+    inc de
+    inc de
+.nextPiece
+    dec b
+    jr nz, .piece
+
+    ; Tip view: a little water gauge just right of each growing bud (slot 24).
+    ld de, wTipScreen
+    ld c, 0
+.gauge
+    ld a, [wMoistureView]
+    and a
+    jr z, .hideGauge
+    ld a, [de]              ; bud's Y (0 = not on screen)
+    and a
+    jr z, .hideGauge
+    cp PANEL_SHUT - 8
+    jr nc, .hideGauge
+    add a, 16
+    ld [hli], a
+    inc de
+    ld a, [de]              ; bud's X
+    dec de
+    add a, 8 + 8            ; one tile to the right (+ 8 for the sprite table)
+    ld [hli], a
+    push hl
+    ld a, c
+    call TipAddress
+    inc l
+    inc l
+    ld a, [hl]              ; water 0-63...
+    pop hl
+    srl a
+    srl a
+    srl a                   ; ...shown as level 0-7
+    add a, TILE_GAUGE
+    ld [hli], a
+    xor a
+    ld [hli], a
+    jr .nextGauge
+.hideGauge
+    xor a
+    ld [hli], a
+    ld [hli], a
+    ld [hli], a
+    ld [hli], a
+.nextGauge
+    inc de
+    inc de
+    inc c
+    ld a, c
+    cp MAX_TIPS
+    jr nz, .gauge
+
+    ; The sun, top-right (slot 28).
     ld a, [wSunOut]
     and a
     jr z, .noSun
-    srl b
+    ld bc, (2 << 8) | 142   ; b = top 2, c = left 142
+    ld d, TILE_SUN
+    ld e, 0
+    call Draw16x16
+    jr .wind
 .noSun
-    ld hl, wDryTick
-    inc [hl]
-    ld a, [hl]
-    cp b
-    ld a, 0
-    jr c, .noDry
-    ld [hl], a              ; restart the count...
-    inc a                   ; ...and dry this frame
-.noDry
-    ld [wDryNow], a
-
-    xor a
-    ld [wSeedIndex], a
-.seed
-    ld c, a
-    call SeedAddress
-    ld a, [hl]
+    ld b, 4
+    call HideSprites
+.wind
+    ; Wind arrows, top-left (slot 32).
+    ld a, [wHudWind]
     and a
-    jr nz, .next            ; only growing seeds change
-    call LoadSeedType
-    call UpdateOneSeed
-.next
-    ld a, [wSeedIndex]
-    inc a
-    ld [wSeedIndex], a
-    ld b, a
-    ld a, [wSeedCount]
-    cp b
-    ld a, b
-    jr nz, .seed
-
-    ; Every seed done? Then the round is over.
-    ld hl, wSeeds
-    ld a, [wSeedCount]
-    ld b, a
-.count
-    ld a, [hl]
-    and a
-    ret z                   ; one is still growing
-    ld a, l
-    add a, SEED_SIZE
-    ld l, a
-    dec b
-    jr nz, .count
-    jp FinishRound
-
-; UpdateOneSeed: hl = a growing seed; its type's limits are in wTmp...
-UpdateOneSeed:
-    inc l                   ; S_WATER
-    ld a, [wDryNow]
-    and a
-    jr z, .wet
-    ld a, [wTmpDryAmt]      ; the soil dries a little
-    ld b, a
-    ld a, [hl]
-    sub b
-    jr nc, .dried
-    xor a
-.dried
-    ld [hl], a
-.wet
-    ld c, [hl]              ; c = water
-    inc l                   ; S_GROW
-    inc l                   ; S_DRY
-    ; --- Too dry? (water = 0) ---
-    ld a, c
-    and a
-    jr nz, .notDry
-    inc [hl]
-    ld a, [hl]
-    cp WILT_TIME
-    ret c
-    QUEUE_SFX SFXB_WILT
-    ld b, SEED_WILTED
-    jr .setState
-.notDry
-    ld [hl], 0              ; any water resets the dry timer
-    inc l                   ; S_SOGGY
-    ; --- Too wet? (above the zone) ---
-    ld a, [wTmpHigh]
-    cp c                    ; carry if water > zone high
-    jr nc, .notSoggy
-    inc [hl]
-    ld a, [wTmpFlood]
-    ld b, a
-    ld a, [hl]
-    cp b
-    ret c
-    QUEUE_SFX SFXB_FLOOD
-    ld b, SEED_FLOODED
-    jr .setState
-.notSoggy
-    ld [hl], 0
-    dec l
-    dec l                   ; S_GROW
-    ; --- Just right? (inside the zone) ---
-    ld a, [wTmpLow]
-    ld b, a
-    ld a, c
-    cp b
-    ret c                   ; a bit dry, but not dying: nothing happens
-    inc [hl]
-    ld a, [hl]
-    cp GROW_TIME
-    ret c
-    ; Sprouted! Kip's seed gets Kip's own little tune.
-    ld hl, wSprouted
-    inc [hl]
-    ld a, 1                 ; 10 points
-    call AddScore
-    ld a, [wKipSeed]
-    ld b, a
-    ld a, [wSeedIndex]
-    cp b
-    jr z, .kip
-    QUEUE_SFX SFXB_SPROUT
-    jr .sprouted
-.kip
-    QUEUE_SFX2 SFX2B_KIP
-.sprouted
-    ld b, SEED_SPROUTED
-.setState
-    ld a, [wSeedIndex]
-    ld c, a
-    call SeedAddress
-    ld [hl], b              ; S_STATE
-    ret
-
-; FinishRound: every seed is done. Work out the result and show it.
-FinishRound:
-    ld a, 1
-    ld [wGameOver], a
-    call StopMusic
-    xor a
-    ld [wCrowState], a      ; the crow goes home
-    ld [wResult], a
-    ; First Rain needs three sprouts. Later stages still need four.
-    ld a, [wSeedCount]
-    cp NUM_SEEDS
-    ld b, GOOD_RESULT
-    jr z, .compare
-    dec b
-.compare
-    ld a, [wSprouted]
-    cp b
-    jr c, .failed
-    ld a, [wKipSeed]
-    cp $FF
-    jr z, .cleared
-    ld c, a
-    call SeedAddress
-    ld a, [hl]
-    cp SEED_SPROUTED
-    jr nz, .failed
-    ld a, 1
-    ld [wResult], a
-    call BigClear           ; Kip's seed sprouted: shake and cheer
-    ld de, TextKipSprouted
-    jr .show
-.cleared
-    ld a, 1
-    ld [wResult], a
-    ld a, [wSprouted]
-    ld b, a
-    ld a, [wSeedCount]
-    cp b
-    ld de, TextStageClear
-    jr nz, .show
-    ld a, 5                 ; all active plots: 50 bonus points
-    call AddScore
-    call BigClear           ; every seed sprouted: shake and cheer
-    ld de, TextAllSprouted
-    jr .show
-.failed
-    ld a, [wMode]
-    and a
-    ld de, TextTryAgain     ; Story: try the stage again
-    jr z, .show
-    ld de, TextGameOver     ; Endless: the run is over
-.show
-    call SetMessage
-    ld de, TextPressStart12
-    call SetMessage2
-    QUEUE_SFX SFXB_RESULT
-    ret
-
-; BigClear: a big clear (every seed sprouted, or Kip's seed): the screen
-; shakes and a bigger fanfare plays instead of the usual "cleared" tune.
-BigClear:
-    ld a, SHAKE_TIME
-    ld [wShake], a
-    QUEUE_SFX2 SFX2B_BIG
-    ret
-
-; BuildSeedTiles: work out which tiles each seed needs (number, gauge, seed
-; picture) and mark them for copying at the next VBlank.
-BuildSeedTiles:
-    ld hl, wSeeds
-    ld de, wSeedTiles
-    ld a, [wSeedCount]
-    ld b, a
-.seed
-    push bc
-    ld c, [hl]              ; c = state
-    ; Moisture numbers (only in moisture view, and only while growing).
-    ld a, [wMoistureView]
-    and a
-    jr z, .noNumber
-    ld a, c
-    and a
-    jr nz, .noNumber
-    inc l
-    ld a, [hl]              ; water
-    dec l
-    call TwoDigits          ; b = tens tile, a = ones tile
-    push af
-    ld a, b
-    ld [de], a
-    inc de
-    pop af
-    ld [de], a
-    inc de
-    jr .gauge
-.noNumber
-    xor a
-    ld [de], a
-    inc de
-    ld [de], a
-    inc de
-.gauge
-    ; Gauge: TILE_GAUGE + type * 8 + water / 8 (blank once the seed is done).
-    ld a, c
-    and a
-    ld a, 0
-    jr nz, .storeGauge
-    push hl
-    ld a, l
-    add a, S_TYPE
-    ld l, a
-    ld a, [hl]              ; type
-    add a, a
-    add a, a
-    add a, a                ; type * 8
-    ld b, a
-    pop hl
-    inc l
-    ld a, [hl]              ; water
-    dec l
-    srl a
-    srl a
-    srl a                   ; water / 8 = level 0-7
-    add a, b
-    add a, TILE_GAUGE
-.storeGauge
-    ld [de], a
-    inc de
-    ; Picture: a growing seed shows its type, a finished one its state.
-    ld a, c
-    and a
-    jr nz, .finished
-    push hl
-    ld a, l
-    add a, S_TYPE
-    ld l, a
-    ld a, [hl]
-    pop hl
-    add a, TILE_SEED_TYPES
-    jr .storePicture
-.finished
-    add a, TILE_SPROUT - 1
-.storePicture
-    ld [de], a
-    inc de
-    ld a, l
-    add a, SEED_SIZE
-    ld l, a
-    pop bc
-    dec b
-    jr nz, .seed
-    ld a, 1
-    ld [wBgDirty], a
-    ret
-
-; CopySeedTiles: copy wSeedTiles onto the screen (rows NUMBER, GAUGE, SEED).
-; Only called when video memory is safe: during VBlank or with the screen off.
-CopySeedTiles:
-    xor a
-    ld [wBgDirty], a
-    ld de, wSeedTiles
-    ld hl, SCRN0 + SCRN_VY * NUMBER_ROW + SEED_COL0
-    ld a, [wSeedCount]
-    ld b, a
-    ld c, SEED_COL_STEP
-    cp NUM_SEEDS
-    jr z, .seed
-    inc c                   ; First Rain uses every fourth tile column.
-.seed
-    push hl
-    ld a, [de]              ; tens digit
-    inc de
+    jr z, .noWind
+    ld d, a
+    ld a, 2 + 16
     ld [hli], a
-    ld a, [de]              ; ones digit
-    inc de
-    ld [hl], a
-    ld a, l
-    add a, SCRN_VY - 1      ; down one row, back one column
-    ld l, a
-    jr nc, .c1
-    inc h
-.c1
-    ld a, [de]              ; gauge
-    inc de
-    ld [hl], a
-    ld a, l
-    add a, SCRN_VY          ; down one row
-    ld l, a
-    jr nc, .c2
-    inc h
-.c2
-    ld a, [de]              ; seed picture
-    inc de
-    ld [hl], a
-    pop hl
-    ld a, l
-    add a, c                ; next seed's column
-    ld l, a
-    jr nc, .c3
-    inc h
-.c3
-    dec b
-    jr nz, .seed
+    ld a, 2 + 8
+    ld [hli], a
+    ld [hl], d
+    inc hl
+    ld [hl], 0
+    inc hl
+    ld a, 2 + 16
+    ld [hli], a
+    ld a, 10 + 8
+    ld [hli], a
+    ld [hl], d
+    inc hl
+    ld [hl], 0
     ret
+.noWind
+    ld b, 2
+    jp HideSprites

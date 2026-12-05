@@ -3,7 +3,7 @@
 ;
 ; Title: Kip bobs (A = hop). Up/Down picks STORY or ENDLESS, Start plays.
 ;        Hidden: hold Select and press Start to open the Lab mode.
-; Ending: Kip sprouts! Shows the Chapter 2 code and the score. Start = title.
+; Ending: Kip is ready on top of his corn stalk! Shows the Chapter 2 code and the score. Start = title.
 ; =============================================================================
 
 ; EnterTitle: draw the title screen and play its music.
@@ -247,7 +247,7 @@ EndingTexts:
     dw TextThanks
     db $FF
 TextChapterClear: db "CHAPTER 1 CLEAR", $FF
-TextKipDone:      db "KIP SPROUTED!", $FF
+TextKipDone:      db "KIP IS READY!", $FF
 TextNext:         db "NEXT: THE FIELD", $FF
 TextCodeLabel:    db "CHAPTER 2 CODE", $FF
 TextCode:         db "SILK-KIP-2", $FF      ; placeholder unlock code
