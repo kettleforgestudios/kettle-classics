@@ -148,6 +148,44 @@ jobs:
             --notes "Built from ${{ github.sha }} on $BRANCH. Original Kettle Forge Studios game for 8-Bit." \
             --prerelease
 
+  pocket-32:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install clang and lld (LLVM, Apache-2.0 with LLVM exception)
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq clang lld llvm
+      - name: Build Planting Puzzle
+        run: make -C pocket-32/planting-puzzle BUILD="$GITHUB_RUN_NUMBER"
+      - name: Check header (no logo, good checksum)
+        run: |
+          python3 - <<'EOF'
+          d = open("pocket-32/planting-puzzle/planting-puzzle.gba", "rb").read()
+          assert not any(d[0x04:0xA0]), "logo area must stay empty"
+          assert d[0xB2] == 0x96
+          assert (-(sum(d[0xA0:0xBD]) + 0x19)) & 0xFF == d[0xBD], "bad header checksum"
+          print("Planting Puzzle header OK, size", len(d))
+          EOF
+      - uses: actions/upload-artifact@v4
+        with:
+          name: planting-puzzle-pocket32-alpha-${{ github.run_number }}
+          path: pocket-32/planting-puzzle/planting-puzzle.gba
+      - name: Publish Planting Puzzle download
+        if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/dev')
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          CHANNEL: ${{ github.ref == 'refs/heads/main' && 'latest' || 'dev' }}
+          BRANCH: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          n=${{ github.run_number }}
+          cp pocket-32/planting-puzzle/planting-puzzle.gba "planting-puzzle-build-$n.gba"
+          gh release delete "planting-puzzle-$CHANNEL" --cleanup-tag --yes 2>/dev/null || true
+          gh release create "planting-puzzle-$CHANNEL" --target "${{ github.sha }}" \
+            "planting-puzzle-build-$n.gba" \
+            --title "Planting Puzzle ($BRANCH build $n)" \
+            --notes "Built from ${{ github.sha }} on $BRANCH. Original Kettle Forge Studios game for Pocket 32." \
+            --prerelease
+
   # The push rule: once a dev build has passed and been published, update the
   # website's games and Kernelcade Dev straight away (no waiting for the hourly
   # sync). Starting another repository's workflow needs a token with "Actions:
@@ -155,7 +193,7 @@ jobs:
   # the secret DOWNSTREAM_TOKEN. Without it this job just says so; then whoever
   # pushed starts those workflows by hand (see README "Push rule").
   downstream:
-    needs: [pocket, eight-bit]
+    needs: [pocket, eight-bit, pocket-32]
     if: github.event_name == 'push' && github.ref == 'refs/heads/dev'
     runs-on: ubuntu-latest
     steps:
@@ -168,7 +206,7 @@ jobs:
             exit 0
           fi
           site=kettleforgestudios/kettleforgestudios.github.io
-          for wf in sync-kernel-drop.yml sync-kips-parlor.yml sync-fields-of-silk.yml; do
+          for wf in sync-kernel-drop.yml sync-kips-parlor.yml sync-fields-of-silk.yml sync-planting-puzzle.yml; do
             gh workflow run "$wf" -R "$site" --ref main
           done
           gh workflow run build-apk.yml -R kettleforgestudios/kernelcade --ref dev
