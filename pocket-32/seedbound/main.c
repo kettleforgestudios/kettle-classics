@@ -1,4 +1,4 @@
-// Planting Puzzle for Pocket 32 (alpha 2): a side-scrolling platformer.
+// Seedbound for Pocket 32 (alpha 3): a side-scrolling platformer.
 //
 // Kip runs and jumps across a meadow to reach the flower at the far end. Seeds float
 // along the way. Two cliffs are too high to jump: stand on the soil in front of one and
@@ -590,7 +590,7 @@ static void build_sprites(void)
     text(13, 4, num, 0);
 
     if (state == S_TITLE) {
-        center_text(36, "PLANTING PUZZLE", 1);
+        center_text(36, "SEEDBOUND", 1);
         if (frames & 32) center_text(64, "PRESS START", 0);
     } else if (state == S_PAUSED) {
         center_text(60, "PAUSED", 1);

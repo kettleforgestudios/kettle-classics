@@ -1,4 +1,4 @@
-"""Planting Puzzle: the level, built from simple pieces so it's easy to change.
+"""Seedbound: the level, built from simple pieces so it's easy to change.
 
 The level is 256 tiles wide and 20 tiles tall (one tile is 8 x 8 pixels, so 2048 x 160 pixels).
 Kip runs from the left to the flower on the right. Two cliffs are too high to jump: plant a

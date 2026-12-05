@@ -1,11 +1,12 @@
-# Planting Puzzle (Pocket 32)
+# Seedbound (Pocket 32)
 
 Original Kettle Forge Studios game for **Pocket 32**. It started on Pocket Color as *Seed Room*
 (`pocket-color/seed-room/`). On Dec 4 2026 the owner moved it here so every system has exactly
 one game, and on Dec 5 2026 asked for it to become a fun platformer that looks great in
-Kernelcade's 2.5D view. It is also the game in the Kernelcade 2.5D demo clip.
+Kernelcade's 2.5D view. It is also the game in the Kernelcade 2.5D demo clip. On Dec 5 2026 the owner named it
+*Seedbound* (for now); it was *Planting Puzzle* before that.
 
-## Status: Alpha 2
+## Status: Alpha 3
 
 One side-scrolling level, 2048 pixels long (`level.py`, with a letter picture in `level.txt`).
 Kip runs and jumps from the start to the flower at the far end, picking up seeds and
@@ -57,7 +58,7 @@ game, `art.py` paints the art and packs it with the level into `art.h`, and `hea
 the cartridge header (the logo area stays empty).
 
 ```
-make -C pocket-32/planting-puzzle        # -> planting-puzzle.gba
+make -C pocket-32/seedbound        # -> seedbound.gba
 ```
 
 ## Tested
@@ -69,6 +70,7 @@ own Pocket 32 core and 2.5D renderer to make the demo clip.
 ## Not done yet
 
 - Lab mode (button test, counters) behind a build switch, as RULES.md asks.
-- More levels, a name that fits a platformer (the owner's call), and story links to the other chapters.
+- More levels, and story links to the other chapters.
 - Music and Kip's motif on the Pocket 32 sound channels.
-- A browser player for Pocket 32 games on the website.
+
+Playable in the browser at kettleforgestudios.com/play-p32 (Kernelcade's Pocket 32 core built for the web).

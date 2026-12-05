@@ -1,7 +1,7 @@
 # Kip's Parlor: design doc (draft)
 
 Original Kettle Forge Studios game for the **GBC**. Working title. It is the Pocket Color (GBC)
-chapter. *Seed Room* (Planting Puzzle), the earlier Pocket Color game, moved to Pocket 32 on
+chapter. *Seed Room* (now *Seedbound*), the earlier Pocket Color game, moved to Pocket 32 on
 Dec 4 2026 (owner's choice: one game per system).
 
 Kip hosts a parlor of four classic two-player games. Every game can be played against Kip

@@ -10,7 +10,7 @@ They follow Kip, a popcorn kernel, from seed to POP. The games tell one loose, c
 | 8-Bit | [*Fields of Silk*](8-bit/fields-of-silk/DESIGN.md) | field restoration / territory capture | NES Alpha 2 |
 | 16-Bit GEN | *Hull Breach* | shoot-'em-up | planned |
 | 16-Bit | *Kettle Pop* (finale) | Mode 7 flyer / 2.5D showcase | planned |
-| Pocket 32 | [*Planting Puzzle*](pocket-32/planting-puzzle/DESIGN.md) (moved from Pocket Color) | side-scrolling platformer, plant vines to climb; 2.5D showcase | Alpha 2 |
+| Pocket 32 | [*Seedbound*](pocket-32/seedbound/DESIGN.md) (was Planting Puzzle, moved from Pocket Color) | side-scrolling platformer, plant vines to climb; 2.5D showcase | Alpha 3 |
 
 Every game is original (code, art, music), uses every button on its system, and has a
 hidden Lab mode for testing. The built games are bundled in Kernelcade as built-in games.
@@ -47,8 +47,8 @@ Drop*, *Sync Kip's Parlor* and *Sync Fields of Silk*; on Kernelcade, *build-apk*
 pocket/kernel-drop/   Kernel Drop (Game Boy, RGBDS assembly; art/make_gfx.py turns ASCII art into tiles)
 gbc/kips-parlor/      Kip's Parlor (GBC, RGBDS assembly; link play via shared/link/)
 8-bit/fields-of-silk/ Fields of Silk (NES, cc65 + Python-generated tile data)
-pocket-32/planting-puzzle/ Planting Puzzle (Pocket 32, C built with clang/LLVM, no kit or library)
-pocket-color/seed-room/ the old Pocket Color version of Planting Puzzle, kept for reference
+pocket-32/seedbound/  Seedbound (Pocket 32, C built with clang/LLVM, no kit or library)
+pocket-color/seed-room/ the old Pocket Color puzzle that became Seedbound, kept for reference
 shared/               Kip's style guide, art and sound shared across games
 tools/gbtest/         headless test runner (uses SameBoy, MIT, test-only)
 shared/sound/         Kip's motif (his "voice"), reused by every game
