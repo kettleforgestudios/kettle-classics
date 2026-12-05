@@ -28,7 +28,7 @@ u8 board[STRIDE * H];
 u8 *floodSeed;
 u8 flood(void);
 static u8 x, y, bx, by, lives, paused, won, contrast, tick, age, row;
-static u8 anchorX, anchorY, armed, lengthLo, lengthHi, buttons, pressed;
+static u8 anchorX, anchorY, lengthLo, lengthHi, buttons, pressed;
 static u8 phase, fromX, fromY;
 static u8 heading, seed;   /* the weevil's direction (0-3, as dx/dy) and random number state */
 static u8 follow, followDist, still;  /* wall-hugging steps left, distance when it started, steps without moving */
@@ -77,7 +77,7 @@ static void clearTrail(void) {
     u16 cell;
     for (cell = 0; cell < sizeof(board); ++cell)
         if (board[cell] >= SILK) board[cell] = DRY;
-    lengthLo = lengthHi = age = armed = phase = 0;
+    lengthLo = lengthHi = age = phase = 0;
 }
 static void resetField(void) {
     u8 i, j;
@@ -126,7 +126,7 @@ static void capture(void) {
         remaining = 0;
         won = 1;
     }
-    lengthLo = lengthHi = age = armed = 0;
+    lengthLo = lengthHi = age = 0;
     tone(0x50);
 }
 static void move(u8 nx, u8 ny) {
@@ -147,10 +147,6 @@ static void player(void) {
         if (!trailLength()) age = 0;
         return;
     }
-    if ((pressed & A) && board[cell] == CORN) {
-        armed = 1;
-        tone(0x30);
-    }
     if (buttons & RIGHT) dir = 0;
     else if (buttons & LEFT) dir = 1;
     else if (buttons & DOWN) dir = 2;
@@ -162,8 +158,10 @@ static void player(void) {
     tile = board[cell];
     if (tile == CORN) {
         if (trailLength()) capture();
-    } else if (tile == DRY && armed) {
-        if (!trailLength()) { anchorX = nx; anchorY = ny; }
+    } else if (tile == DRY) {
+        /* The D-pad alone does everything: stepping off green ground onto
+           dry soil starts a new strand of silk automatically (no button). */
+        if (!trailLength()) { anchorX = nx; anchorY = ny; tone(0x30); }
         board[cell] = SILK + (dir ^ 1);
         if (!++lengthLo) ++lengthHi;
     } else return;
