@@ -1,4 +1,4 @@
-"""Planting Puzzle (Pocket 32): makes art.h (all pictures, colours and the level) and level.txt.
+"""Seedbound (Pocket 32): makes art.h (all pictures, colours and the level) and level.txt.
 
 Everything here is original and drawn for this game. Small pictures are ASCII art: each
 character is one pixel and names a colour in a 16-colour palette ('.' = 0 = see-through,

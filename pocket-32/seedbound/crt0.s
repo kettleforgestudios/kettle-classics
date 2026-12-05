@@ -1,4 +1,4 @@
-@ Planting Puzzle: the first code the Pocket 32 runs.
+@ Seedbound: the first code the Pocket 32 runs.
 @
 @ The cartridge header sits at the very start of the ROM. Its first word is a jump
 @ over the rest of the header to "start" below. The logo area stays empty (all zeros):
@@ -11,8 +11,8 @@
 _start:
     b       start                   @ jump over the header
     .space  156                     @ logo area: left empty on purpose
-    .ascii  "PLANTPUZZLE "          @ title, 12 characters (header.py rewrites it)
-    .ascii  "KPPE"                  @ game code
+    .ascii  "SEEDBOUND   "          @ title, 12 characters (header.py rewrites it)
+    .ascii  "KSBE"                  @ game code
     .ascii  "KF"                    @ maker code
     .byte   0x96                    @ fixed value every Pocket 32 header has
     .byte   0, 0                    @ unit code, device type
