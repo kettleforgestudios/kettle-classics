@@ -135,13 +135,13 @@ run 1200 \
   "poke:900:$(bug 0 4):FF" "poke:900:$(bug 0):01" \
   $(water 905 1000) "expect:960:$(bug 0):04" "shot:950:$out/kernel-drop-splash.ppm"
 
-echo "== Run 7: branches: more buds to keep watered; the tip view shows their water"
-run 1500 \
+echo "== Run 7: the plant wanders sideways now and then, but never splits (one bud only)"
+run 1000 \
   "press:200:T:2" "press:210:T:2" \
-  "poke:215:$(addr wBranchOdds):10" "poke:215:$(addr wMaxTips):04" \
-  $(water 220 1500) \
-  "expectnot:1490:$(tip 1):00" \
-  "press:1450:S:2" "shot:1490:$out/kernel-drop-branch.ppm"
+  "poke:215:$(addr wWanderOdds):10" "poke:215:$(addr wWanderLen):03" \
+  $(water 220 1000) \
+  "expectnot:999:$(tip 0 4):00" "expect:999:$(tip 1):00" "expect:999:$(tip 2):00" "expect:999:$(tip 3):00" \
+  "press:900:S:2" "shot:990:$out/kernel-drop-wander.ppm"
 
 echo "== Run 8: the screen scrolls up with the plant (and draws the rows coming in)"
 run 500 \

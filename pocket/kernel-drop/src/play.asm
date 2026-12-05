@@ -4,19 +4,20 @@
 ; Play screen:  D-pad left/right moves the cloud, up/down raises/lowers it
 ;               (higher = drops scatter more). A = one drop. Hold B = pour.
 ;               After a long pour the cloud is tired for a moment (turns pale).
-;               Start = pause. Select = tip view (a water gauge by each bud).
+;               Start = pause. Select = tip view (a water gauge by the bud).
 ;
 ; A seed sits in the soil. Its growing tip (the bud) drinks every drop that
 ; hits it, and once it has enough water the plant grows one piece: usually up,
-; sometimes leaning left or right. Now and then it BRANCHES: a new bud heads
-; off sideways, so there are several buds to keep watered and you have to move
-; the cloud around. A bud left dry too long WILTS and stops growing. The
-; screen scrolls up to follow the plant. Grow it to the stage's goal height to
-; clear the stage; if every bud wilts first, the stage is lost.
+; and now and then it WANDERS left or right for a few pieces, so you have to
+; follow it with the cloud. There is only ever one bud: the only reasons to
+; stop watering it are to splash a bug or to follow it when it moves. A bud
+; left dry too long WILTS. The screen scrolls up to follow the plant. Grow it
+; to the stage's goal height to clear the stage; if the bud wilts first, the
+; stage is lost.
 ;
 ; Bugs fly in and chew the stem. Splash a bug to knock it off. If it chews all
 ; the way through, everything above the bite falls off and is lost (height and
-; points), and the stump becomes a new bud.
+; points), and the stump becomes the new bud.
 ;
 ; How the plant is stored (see main.asm):
 ;   wGrid   which tile is in every spot of the 20 x 64 world (0 = sky)
@@ -36,20 +37,21 @@ DEF TW_BUGS  EQU 1 << TWISTB_BUGS
 DEF TW_SWARM EQU 1 << TWISTB_SWARM
 
 ; Story stages (STAGE_SIZE = 9 bytes each): name text, hint text, twists,
-; frames between dryings, goal height, most buds at once, branch odds (of 16).
+; frames between dryings, goal height, wander odds (out of 16, per piece),
+; longest wander (extra sideways pieces after the first, 0-3).
 StoryStages:
     dw TextStage1, TextHint1
-    db 0, 24, 16, 2, 3
+    db 0, 24, 16, 2, 1
     dw TextStage2, TextHint2
-    db TW_SUN, 22, 22, 3, 4
+    db TW_SUN, 22, 22, 2, 2
     dw TextStage3, TextHint3
-    db TW_WIND, 22, 26, 3, 4
+    db TW_WIND, 22, 26, 3, 2
     dw TextStage4, TextHint4
-    db TW_BUGS, 22, 30, 3, 4
+    db TW_BUGS, 22, 30, 3, 2
     dw TextStage5, TextHint5
-    db TW_BUGS | TW_SWARM | TW_SUN, 22, 36, 4, 5
+    db TW_BUGS | TW_SWARM | TW_SUN, 22, 36, 3, 3
     dw TextStage6, TextHint6
-    db TW_SUN | TW_WIND | TW_BUGS, 20, 44, 4, 5   ; Kip's stage (the last one)
+    db TW_SUN | TW_WIND | TW_BUGS, 20, 44, 4, 3   ; Kip's stage (the last one)
 StoryStagesEnd:
     ASSERT StoryStagesEnd - StoryStages == STAGE_SIZE * STORY_STAGES
 
@@ -177,9 +179,9 @@ LoadStage:
     ld a, [hli]
     ld [wTarget], a
     ld a, [hli]
-    ld [wMaxTips], a
+    ld [wWanderOdds], a
     ld a, [hl]
-    ld [wBranchOdds], a
+    ld [wWanderLen], a
     ret
 
 .endless
@@ -218,16 +220,16 @@ LoadStage:
     add a, a
     add a, 16
     ld [wTarget], a
-    ; Buds: 3 at once on stages 1-2, then 4.
+    ; Wandering: 2 in 16 on stages 1-2 (up to 2 extra pieces), then 3 in 16
+    ; (up to 3 extra pieces).
     ld a, [wStage]
     cp 2
-    ld a, 3
-    jr c, .tips
+    ld a, 2
+    jr c, .wander
     inc a
-.tips
-    ld [wMaxTips], a
-    ld a, 4
-    ld [wBranchOdds], a
+.wander
+    ld [wWanderOdds], a
+    ld [wWanderLen], a
     ; "  STAGE nn  " built in RAM, then "  ENDLESS   ".
     ld hl, wMsgBuf
     ld de, TextStageNum
@@ -1702,8 +1704,10 @@ UpdateTips:
     jp FinishRound          ; a = 0: not cleared
 
 ; GrowTip: bud wTipIndex has enough water: grow one piece. Usually straight
-; up, sometimes leaning left or right; a new branch first heads sideways for a
-; few pieces. If there's no room anywhere, the bud is stuck (counts as wilted).
+; up; now and then it WANDERS left or right for a few pieces (how often and
+; how far depends on the stage), so you have to follow it with the cloud.
+; The plant never splits: there's only ever one bud. If there's no room
+; anywhere, the bud is stuck (counts as wilted).
 GrowTip:
     ld a, [wTipIndex]
     call TipAddress
@@ -1723,7 +1727,7 @@ GrowTip:
     ld a, [hl]
     and a
     jr z, .choose
-    dec [hl]                ; a branch heading sideways
+    dec [hl]                ; still wandering sideways
     dec l                   ; T_SIDE
     ld d, [hl]
     jr .try
@@ -1734,12 +1738,48 @@ GrowTip:
     jr c, .try              ; a young plant always grows straight up
     call NextRandom
     ld e, a
-    and 7
-    jr nz, .try             ; 7 times in 8: up
-    ld d, PLANT_LEFT        ; 1 in 8: lean left or right
-    bit 3, e
-    jr z, .try
+    and 15
+    ld a, [wWanderOdds]
+    ld h, a
+    ld a, e
+    and 15
+    cp h
+    jr nc, .try             ; most of the time: up
+    ; Wander! Away from a nearby edge, otherwise left or right at random.
     ld d, PLANT_RIGHT
+    ld a, c
+    cp 4
+    jr c, .wander           ; near the left edge: go right
+    ld d, PLANT_LEFT
+    cp WORLD_COLS - 4
+    jr nc, .wander          ; near the right edge: go left
+    bit 4, e
+    jr z, .wander
+    ld d, PLANT_RIGHT
+.wander
+    ; How many more sideways pieces after this one: 0 up to wWanderLen.
+    ld a, e
+    swap a
+    and 3
+    ld h, a
+    ld a, [wWanderLen]
+    cp h
+    jr c, .steps            ; random number too big: use the stage's longest
+    ld a, h
+.steps
+    push de
+    push af
+    ld a, [wTipIndex]
+    call TipAddress
+    ld a, l
+    add a, T_SIDE
+    ld l, a
+    ld [hl], d              ; T_SIDE
+    inc l
+    pop af
+    ld [hl], a              ; T_STEPS
+    pop de
+    QUEUE_SFX SFXB_SPROUT   ; a little tune: "it's heading sideways!"
 .try
     call TryDir
     jr c, .grow
@@ -1811,116 +1851,7 @@ GrowTip:
     QUEUE_SFX2 SFX2B_MENU
     ld a, 1                 ; 10 points a piece
     call AddScore
-    ; Growing straight up can start a branch from the old piece.
-    ld a, [wTmpDir]
-    cp PLANT_UP
-    ret nz
-    ; fall through to TryBranch
-
-; TryBranch: maybe start a new branch from piece wTmpCell, sideways. Only if
-; this bud has grown 3 pieces since it last branched, the stage allows
-; another bud, and the dice say so (wBranchOdds out of 16).
-TryBranch:
-    ld a, [wTipIndex]
-    call TipAddress
-    ld a, l
-    add a, T_SINCE
-    ld l, a
-    ld a, [hl]
-    cp 3
-    ret c
-    call CountGrowing
-    ld b, a
-    ld a, [wMaxTips]
-    cp b
-    ret z
-    ret c
-    call NextRandom
-    and 15
-    ld b, a
-    ld a, [wBranchOdds]
-    cp b
-    ret c
-    ret z
-    call FreeTip
-    ret c
-    ld [wTmpTip], a
-    ; Left or right of the old piece, whichever is free (random first).
-    ld a, [wTmpCell]
-    call CellAddress
-    ld a, [hli]
-    ld c, a
-    ld b, [hl]
-    call NextRandom
-    ld d, PLANT_LEFT
-    and 1
-    jr z, .side
-    ld d, PLANT_RIGHT
-.side
-    call TryDir
-    jr c, .ok
-    ld a, d
-    xor PLANT_LEFT | PLANT_RIGHT
-    ld d, a                 ; the other side
-    call TryDir
-    ret nc
-.ok
-    ld a, d
-    ld [wTmpDir], a
-    call Opposite
-    ld e, a
-    ld a, [wTmpRow]
-    ld b, a
-    ld a, [wTmpCol]
-    ld c, a
-    ld a, [wTmpCell]
-    ld d, a
-    call AddCell
-    ret c
-    ld [wTmpNew], a
-    ; The old piece joins the branch.
-    ld a, [wTmpCell]
-    call CellAddress
-    inc hl
-    inc hl
-    inc hl
-    ld a, [wTmpDir]
-    or [hl]
-    ld [hl], a
-    ; A new bud on the branch, heading sideways for 2 or 3 more pieces.
-    ld a, [wTmpTip]
-    call TipAddress
-    ld [hl], TIP_GROWING
-    inc l
-    ld a, [wTmpNew]
-    ld [hli], a             ; T_CELL
-    ld [hl], START_WATER    ; T_WATER
-    inc l
-    ld [hl], 0              ; T_DRY
-    inc l
-    ld a, [wTmpDir]
-    ld [hli], a             ; T_SIDE
-    call NextRandom
-    and 1
-    add a, 2
-    ld [hli], a             ; T_STEPS
-    xor a
-    ld [hli], a             ; T_SINCE
-    ld [hl], a              ; T_LOOK
-    ; The bud that branched starts counting again.
-    ld a, [wTipIndex]
-    call TipAddress
-    ld a, l
-    add a, T_SINCE
-    ld l, a
-    ld [hl], 0
-    ld a, [wTmpCell]
-    call RenderCell
-    ld a, [wTmpNew]
-    call RenderCell
-    QUEUE_SFX SFXB_SPROUT
-    ld a, 1
-    jp AddScore
+    ret
 
 ; CutPlant: a bug bit through piece a. That piece and everything that grew
 ; from it falls off: gone from the map, buds on it lost, points taken away.

@@ -5,7 +5,7 @@ They follow Kip, a popcorn kernel, from seed to POP. The games tell one loose, c
 
 | System (Kernelcade label) | Game | Genre | Status |
 |---|---|---|---|
-| Pocket | *Kernel Drop*: water a plant so it grows sky-high; it branches, bugs chew it | arcade / timing | **reworked** on dev (Dec 5 2026): growing plant, Story, Endless, Lab |
+| Pocket | *Kernel Drop*: water a plant so it grows sky-high; follow it as it wanders, splash the bugs | arcade / timing | **reworked** on dev (Dec 5 2026): growing plant, Story, Endless, Lab |
 | Pocket Color | [*Kip's Parlor*](gbc/kips-parlor/DESIGN.md) (working title) | classic two-player games: Checkers, Reversi, Dots and boxes, Four in a row; vs Kip, 2 players, link | all four games playable on dev; main has Checkers |
 | 8-Bit | [*Fields of Silk*](8-bit/fields-of-silk/DESIGN.md) | field restoration / territory capture | NES Alpha 2 |
 | 16-Bit GEN | *Hull Breach* | shoot-'em-up | planned |

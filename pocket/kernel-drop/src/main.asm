@@ -3,8 +3,8 @@
 ; (c) 2026 Kettle Forge Studios. Original code, art and sound.
 ;
 ; Steer a rain cloud and water a plant so it grows up, up, up. Every drop
-; that hits a growing tip (a bud) helps it grow; the plant branches left and
-; right, so you have to move around to keep every bud watered, and the screen
+; that hits the growing tip (the bud) helps it grow; now and then it wanders
+; left or right, so you have to move the cloud to follow it, and the screen
 ; scrolls up as it climbs. Bugs fly in and chew the stem: splash them away, or
 ; everything above the bite falls off and is lost. Story mode has six stages
 ; that add the sun, wind and bugs, and ends with Kip (our kernel) on top of his
@@ -85,7 +85,7 @@ DEF WATER_MAX   EQU 63     ; a tip holds 0-63 water
 DEF DROP_WATER  EQU 4      ; each drop that hits a tip adds this much
 DEF GROW_AT     EQU 32     ; with this much water a tip grows one piece...
 DEF GROW_COST   EQU 24     ; ...and uses up this much of it
-DEF START_WATER EQU 24     ; a new tip (or a new branch) starts with this much
+DEF START_WATER EQU 24     ; a new bud (the seed, or a stump after a bite) starts with this
 DEF THIRSTY_AT  EQU 1      ; a bud with no water left droops (about to wilt)
 DEF WILT_TIME   EQU 240    ; frames with no water at all before a tip wilts (4 s)
 
@@ -106,9 +106,9 @@ DEF T_STATE  EQU 0         ; TIP_xxx
 DEF T_CELL   EQU 1         ; which piece is the bud
 DEF T_WATER  EQU 2
 DEF T_DRY    EQU 3         ; frames spent with no water
-DEF T_SIDE   EQU 4         ; growing sideways: PLANT_LEFT or PLANT_RIGHT (0 = up)
+DEF T_SIDE   EQU 4         ; wandering sideways: PLANT_LEFT or PLANT_RIGHT
 DEF T_STEPS  EQU 5         ; sideways pieces still to grow
-DEF T_SINCE  EQU 6         ; pieces grown since this tip last branched
+DEF T_SINCE  EQU 6         ; (spare)
 DEF T_LOOK   EQU 7         ; how the bud is drawn now (0 fine, 1 thirsty, 2 wilted)
 DEF TIP_NONE    EQU 0
 DEF TIP_GROWING EQU 1
@@ -155,7 +155,7 @@ DEF SFXB_TIRED  EQU 2      ; cloud gets tired  (channel 1: falling "phew")
 DEF SFXB_WILT   EQU 3      ; a tip wilts       (channel 1: low droop)
 DEF SFXB_SPLASH EQU 4      ; drop waters a tip (channel 4: soft noise)
 DEF SFXB_FLOOD  EQU 5      ; (Lab sound test)  (channel 4: long splash)
-DEF SFXB_SPROUT EQU 6      ; a new branch      (channel 2: 3-note tune)
+DEF SFXB_SPROUT EQU 6      ; plant wanders     (channel 2: 3-note tune)
 DEF SFXB_RESULT EQU 7      ; round over        (channel 2: happy or sad tune)
 DEF SFX2B_CAW   EQU 0      ; a bug arrives     (channel 1: buzz)
 DEF SFX2B_SCARE EQU 1      ; bug splashed      (channel 4: flutter)
@@ -244,8 +244,8 @@ wTarget::      db  ; how tall it must grow to clear the stage
 wGoalRow::     db  ; the world row of the dotted goal line
 wEarY::        db  ; Kip's corn on screen (Y = 0: not grown yet)
 wEarX::        db
-wMaxTips::     db  ; most growing tips this stage allows
-wBranchOdds::  db  ; chance (out of 16) that a growing tip branches
+wWanderOdds::  db  ; chance (out of 16) that a piece starts a wander sideways
+wWanderLen::   db  ; most extra sideways pieces in one wander (0-3)
 wLost::        db  ; pieces lost to bugs this round
 wCamY::        dw  ; camera: world pixel at the top of the screen
 wCamRow::      db  ; wCamY / 8, to notice when a new row scrolls in
