@@ -2,3 +2,5 @@
 *.elf
 *.gba
 art.h
+level.txt
+__pycache__/

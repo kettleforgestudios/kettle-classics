@@ -24,10 +24,10 @@ crt0.o: crt0.s
 main.o: main.c art.h
 	$(CLANG) $(CFLAGS) -c -o $@ $<
 
-art.h: art.py
+art.h: art.py level.py
 	$(PYTHON) art.py
 
 clean:
-	rm -f *.o *.elf *.gba art.h
+	rm -f *.o *.elf *.gba art.h level.txt
 
 .PHONY: clean
