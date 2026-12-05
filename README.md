@@ -10,7 +10,7 @@ They follow Kip, a popcorn kernel, from seed to POP. The games tell one loose, c
 | 8-Bit | [*Fields of Silk*](8-bit/fields-of-silk/DESIGN.md) | field restoration / territory capture | NES Alpha 2 |
 | 16-Bit GEN | *Hull Breach* | shoot-'em-up | planned |
 | 16-Bit | *Kettle Pop* (finale) | Mode 7 flyer / 2.5D showcase | planned |
-| Pocket 32 | [*Seedbound*](pocket-32/seedbound/DESIGN.md) (was Planting Puzzle, moved from Pocket Color) | side-scrolling platformer, plant vines to climb; 2.5D showcase | Alpha 3 |
+| Pocket 32 | [*Seedbound*](pocket-32/seedbound/DESIGN.md) (was Planting Puzzle, moved from Pocket Color) | side-scrolling platformer, heat up and POP over cliffs; 2.5D showcase | Alpha 4 |
 
 Every game is original (code, art, music), uses every button on its system, and has a
 hidden Lab mode for testing. The built games are bundled in Kernelcade as built-in games.
