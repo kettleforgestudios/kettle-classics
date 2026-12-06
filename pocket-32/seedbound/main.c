@@ -1,13 +1,15 @@
-// Seedbound for Pocket 32 (alpha 3): a side-scrolling platformer.
+// Seedbound for Pocket 32 (alpha 4): a side-scrolling platformer.
 //
 // Kip runs and jumps across a meadow to reach the flower at the far end. Seeds float
-// along the way. Two cliffs are too high to jump: stand on the soil in front of one and
-// press B to plant a seed, and a vine grows with leaf platforms to climb.
+// along the way. Two cliffs are too high to jump: hold B and Kip heats up (he shakes, turns
+// red and puffs steam) until he overheats and POPs high into the air as a fluffy piece of
+// popcorn. He drifts down slowly and can be steered onto the cliff top, then turns back into
+// a kernel when he lands. Glowing hot stones heat him up twice as fast.
 //
 // Controls (every button on the system does something):
 //   D-pad left/right  run           A        jump (hold for higher)
-//   Down + A          drop through a log or leaf
-//   B                 plant a seed on soil
+//   Down + A          drop through a log
+//   B                 hold to heat up and POP
 //   R                 hold to sprint      L       hold to look further ahead
 //   Start             start / pause      Select  hints on/off
 //
@@ -73,7 +75,7 @@ enum {
 };
 
 // Tile codes in the level (the same numbers as level.py)
-enum Tile { T_AIR, T_DIRT, T_LOG, T_SOIL, T_WATER, T_STALK, T_LEAF, T_GOAL };
+enum Tile { T_AIR, T_DIRT, T_LOG, T_STONE, T_WATER, T_GOAL };
 
 // ---------------------------------------------------------------------------
 // Tuning. Positions and speeds are in 1/16ths of a pixel, so slow speeds are smooth.
@@ -89,11 +91,19 @@ enum Tile { T_AIR, T_DIRT, T_LOG, T_SOIL, T_WATER, T_STALK, T_LEAF, T_GOAL };
 #define COYOTE_FRAMES 6       // you can still jump a moment after running off an edge
 #define JUMP_BUFFER 6         // pressing A just before landing still jumps
 
+// The pop. Heat counts up while B is held: 1 a frame on plain ground, 2 on a hot stone.
+#define HEAT_MAX 64           // full heat = POP (about one second on plain ground)
+#define HEAT_COOL 3           // let go of B early and he cools off this fast
+#define POP_SPEED 116         // launch speed: about 105 pixels (13 tiles) straight up
+#define POP_GRAVITY 2         // as popcorn he falls with half the pull...
+#define POP_FALL 32           // ...and never faster than 2 pixels a frame (a slow drift)
+#define POP_DRIFT 16          // and can be steered at 1 pixel a frame
+
 enum State { S_TITLE, S_PLAY, S_PAUSED, S_SPLASH, S_GOAL };
 
 // ---------------------------------------------------------------------------
 // Game state
-static u8 level[LEVEL_H][LEVEL_W];     // a working copy: vines change it
+static u8 level[LEVEL_H][LEVEL_W];     // a working copy of the level
 static u16 held, pressed;
 static s32 state;
 static u32 frames;
@@ -105,20 +115,19 @@ static s32 seedsHeld, checkX, checkY, stateTimer, hints = 1;
 static u8 seedTaken[SEED_COUNT];
 static s32 beetleX[BEETLE_COUNT], beetleDir[BEETLE_COUNT], beetleSquash[BEETLE_COUNT];
 static u8 beetleAlive[BEETLE_COUNT];
-static s32 soilGrow[SOIL_COUNT];       // 0 = not planted, then counts up as the vine grows
+static s32 heat;                       // 0 .. HEAT_MAX: how hot Kip is
+static s32 heatHeld;                   // B was pressed on the ground and is still held
+static s32 popped;                     // 1 while Kip is popcorn (from the pop until he lands)
 
 static s32 camX;                       // camera, in sub-pixels
 static s32 colOwner[64];               // which level column each map column shows now
 
-#define MAX_FX 12                      // little sparkles (splashes, stomps, pick-ups)
+#define MAX_FX 16                      // sparkles (splashes, stomps, pick-ups) and steam puffs
 static s32 fxX[MAX_FX], fxY[MAX_FX], fxVX[MAX_FX], fxVY[MAX_FX], fxLife[MAX_FX];
+static u8 fxPuff[MAX_FX];              // 1 = a puff of steam (floats up), 0 = a sparkle (falls)
 
 static u16 oamBuf[128 * 4];            // sprites are built here, then copied in the blank
 static s32 oamNext;
-
-#define MAX_DIRTY 48                   // level cells whose picture needs redrawing
-static u8 dirtyX[MAX_DIRTY], dirtyY[MAX_DIRTY];
-static s32 dirtyCount;
 
 // A little queue of notes, so pick-ups and the goal can play short tunes.
 static u16 noteFreq[8];
@@ -202,8 +211,8 @@ static s32 cell(s32 tx, s32 ty)
     if (ty < 0 || ty >= LEVEL_H) return T_AIR;
     return level[ty][tx];
 }
-static s32 solid(s32 c) { return c == T_DIRT || c == T_SOIL; }
-static s32 one_way(s32 c) { return c == T_LOG || c == T_LEAF; }
+static s32 solid(s32 c) { return c == T_DIRT || c == T_STONE; }
+static s32 one_way(s32 c) { return c == T_LOG; }
 
 // Which picture to show for a level cell. Ground looks at its neighbours so grass only
 // grows on top and cliffs get a dark outline.
@@ -224,13 +233,8 @@ static u16 cell_picture(s32 x, s32 y)
         if (cell(x - 1, y) != T_LOG) return G_LOG_L;
         if (cell(x + 1, y) != T_LOG) return G_LOG_R;
         return G_LOG_M;
-    case T_SOIL: return G_SOIL;
+    case T_STONE: return G_HOT_STONE;
     case T_WATER: return cell(x, y - 1) == T_WATER ? G_WATER : G_WATER_TOP;
-    case T_STALK: return G_STALK;
-    case T_LEAF:
-        if (cell(x - 1, y) != T_LEAF) return G_LEAF_L;
-        if (cell(x + 1, y) != T_LEAF) return G_LEAF_R;
-        return G_LEAF_M;
     case T_AIR:
         // Now and then a flower, pebble or tuft sits on top of the grass.
         if (cell(x, y + 1) == T_DIRT && (h & 7) == 3) return G_DECO0 + ((h >> 3) & 1) + ((h >> 5) & 1);
@@ -254,20 +258,6 @@ static void draw_column(s32 x)
     colOwner[x & 63] = x;
 }
 
-static void mark_dirty(s32 x, s32 y)
-{
-    if (dirtyCount < MAX_DIRTY) { dirtyX[dirtyCount] = (u8)x; dirtyY[dirtyCount] = (u8)y; dirtyCount++; }
-}
-
-static void set_cell(s32 x, s32 y, s32 c)
-{
-    level[y][x] = (u8)c;
-    // Neighbours can change their look too (leaf ends, grass tops).
-    mark_dirty(x, y);
-    if (x > 0) mark_dirty(x - 1, y);
-    if (x < LEVEL_W - 1) mark_dirty(x + 1, y);
-}
-
 // ---------------------------------------------------------------------------
 // Effects
 
@@ -280,7 +270,19 @@ static void spawn_fx(s32 x, s32 y, s32 count, s32 spread)
         fxVX[i] = k * spread;
         fxVY[i] = -40 - ((count * 9) & 15);
         fxLife[i] = 22;
+        fxPuff[i] = 0;
         count--;
+    }
+}
+
+// One puff of steam that floats up and fades.
+static void spawn_puff(s32 x, s32 y, s32 vx, s32 vy, s32 life)
+{
+    for (s32 i = 0; i < MAX_FX; i++) {
+        if (fxLife[i]) continue;
+        fxX[i] = x << SUB; fxY[i] = y << SUB; fxVX[i] = vx; fxVY[i] = vy;
+        fxLife[i] = life; fxPuff[i] = 1;
+        return;
     }
 }
 
@@ -289,7 +291,9 @@ static void update_fx(void)
     for (s32 i = 0; i < MAX_FX; i++) {
         if (!fxLife[i]) continue;
         fxLife[i]--;
-        fxX[i] += fxVX[i]; fxY[i] += fxVY[i]; fxVY[i] += 3;
+        fxX[i] += fxVX[i]; fxY[i] += fxVY[i];
+        if (fxPuff[i]) { fxVX[i] -= fxVX[i] >> 3; fxVY[i] -= fxVY[i] >> 4; }   // puffs slow down
+        else fxVY[i] += 3;                                                    // sparkles fall
     }
 }
 
@@ -305,11 +309,11 @@ static void reset_game(void)
     for (s32 i = 0; i < BEETLE_COUNT; i++) {
         beetleX[i] = BeetleXY[i * 2] << SUB; beetleDir[i] = -1; beetleAlive[i] = 1; beetleSquash[i] = 0;
     }
-    for (s32 i = 0; i < SOIL_COUNT; i++) soilGrow[i] = 0;
     for (s32 i = 0; i < MAX_FX; i++) fxLife[i] = 0;
     checkX = START_X << SUB; checkY = START_Y << SUB;
     kx = checkX + (3 << SUB); ky = checkY;   // (the start point is the picture; the body is 3 px in)
     kvx = kvy = 0; onGround = 0; facingLeft = 0; hurtTimer = 0; seedsHeld = 0;
+    heat = heatHeld = popped = 0;
     camX = 0;
     for (s32 i = 0; i < 64; i++) colOwner[i] = -1;
 }
@@ -363,55 +367,57 @@ static void move_y(void)
 static s32 kip_center_x(void) { return (kx >> SUB) + (KIP_W >> 1); }
 static s32 kip_center_y(void) { return (ky >> SUB) + (KIP_H >> 1); }
 
-// The soil patch Kip is standing on or next to, or -1.
-static s32 soil_here(void)
+// The hot stone Kip is standing on or right next to, or -1.
+static s32 stone_here(void)
 {
     s32 tx = kip_center_x() >> 3, feetRow = ((ky >> SUB) + KIP_H) >> 3;
-    for (s32 i = 0; i < SOIL_COUNT; i++) {
-        s32 sx = SoilInfo[i * 3], sy = SoilInfo[i * 3 + 1];
+    for (s32 i = 0; i < STONE_COUNT; i++) {
+        s32 sx = StoneInfo[i * 2], sy = StoneInfo[i * 2 + 1];
         if (feetRow == sy && tx >= sx - 1 && tx <= sx + 2) return i;   // also right up against the cliff
     }
     return -1;
 }
 
-static void plant(void)
+// POP! Kip overheats and bursts into popcorn, shooting straight up.
+static void pop(void)
 {
-    s32 i = soil_here();
-    if (i < 0 || !onGround) return;
-    if (soilGrow[i]) return;
-    if (!seedsHeld) { beep(0x500, 1); return; }
-    seedsHeld--;
-    soilGrow[i] = 1;
-    s32 sx = SoilInfo[i * 3], sy = SoilInfo[i * 3 + 1];
-    checkX = ((sx - 1) * 8) << SUB; checkY = ((sy * 8) - KIP_H) << SUB;   // a new restart point
-    static const u16 grow[] = {0x6B0, 0x710, 0x744, 0x76E};
-    tune(grow, 4, 5);
-    spawn_fx(sx * 8 + 4, sy * 8 - 2, 5, 3);
+    popped = 1;
+    heat = 0; heatHeld = 0;
+    kvy = -POP_SPEED;
+    kvx = 0;
+    coyote = 0; jumpBuf = 0;
+    noise(2, 0x21);                       // the bang
+    blip(0x7B0);                          // and a high "pew"
+    s32 cx = kip_center_x(), cy = (ky >> SUB) + KIP_H;
+    for (s32 k = -2; k <= 2; k++) spawn_puff(cx + k * 3, cy - 4, k * 14, -8 - abs32(k) * 4, 24);
+    spawn_fx(cx, cy - 6, 4, 4);
 }
 
-// Vines grow one tile every 4 frames, with leaf platforms 4 and 7 tiles up.
-static void update_vines(void)
+// Heating up: while B is held on the ground, Kip stands still and the heat climbs.
+// Let go early and he cools back down. Returns 1 while he is heating (so he can't run).
+static s32 update_heat(void)
 {
-    if (frames & 3) return;
-    for (s32 i = 0; i < SOIL_COUNT; i++) {
-        s32 g = soilGrow[i];
-        s32 sx = SoilInfo[i * 3], sy = SoilInfo[i * 3 + 1], height = SoilInfo[i * 3 + 2];
-        if (!g || g > height) continue;
-        s32 y = sy - g;
-        if (g == 4 || g == 7) {
-            for (s32 dx = -1; dx <= 1; dx++)
-                if (cell(sx + dx, y) == T_AIR || dx == 0) set_cell(sx + dx, y, T_LEAF);
-        } else {
-            set_cell(sx, y, T_STALK);
-        }
-        soilGrow[i] = g + 1;
+    if ((pressed & KEY_B) && onGround && !popped) heatHeld = 1;   // a fresh press starts it
+    if (!(held & KEY_B)) heatHeld = 0;
+    if (!heatHeld || !onGround || popped) {
+        heat -= HEAT_COOL;
+        if (heat < 0) heat = 0;
+        return 0;
     }
+    heat += stone_here() >= 0 ? 2 : 1;    // hot stones heat him twice as fast
+    // A sizzle that climbs in pitch, and steam once he's halfway there.
+    if ((frames & 7) == 0) blip((u16)(0x400 + heat * 10));
+    if (heat > HEAT_MAX / 2 && (frames & 7) == 4)
+        spawn_puff(kip_center_x() + (s32)(frames & 6) - 3, ky >> SUB, ((s32)(frames & 8) - 4) * 2, -18, 20);
+    if (heat >= HEAT_MAX) { pop(); return 0; }
+    return 1;
 }
 
 static void hurt(s32 fromLeft)
 {
     if (hurtTimer) return;
     hurtTimer = 70;
+    heatHeld = 0;                         // a bump cools Kip right off
     kvx = fromLeft ? 36 : -36;
     kvy = -44;
     if (seedsHeld) { seedsHeld--; spawn_fx(kip_center_x(), kip_center_y(), 3, 4); }
@@ -423,9 +429,11 @@ static void update_kip(void)
 {
     s32 dir = (held & KEY_RIGHT) ? 1 : (held & KEY_LEFT) ? -1 : 0;
     if (dir) facingLeft = dir < 0;
+    if (update_heat()) dir = 0;           // heating up: Kip plants his feet and shakes
 
     // Running: speed up toward the target speed, slow down when no direction is held.
-    s32 target = dir * ((held & KEY_R) ? SPRINT_SPEED : WALK_SPEED);
+    // As popcorn he only drifts gently.
+    s32 target = dir * (popped ? POP_DRIFT : (held & KEY_R) ? SPRINT_SPEED : WALK_SPEED);
     s32 accel = onGround ? 2 : 1;
     if (kvx < target) { kvx += accel; if (kvx > target) kvx = target; }
     else if (kvx > target) { kvx -= accel; if (kvx < target) kvx = target; }
@@ -440,27 +448,37 @@ static void update_kip(void)
             dropTimer = 10;                   // Down + A: drop through
         } else {
             kvy = -JUMP_SPEED;
+            heatHeld = 0;                     // jumping stops the heating
             blip(0x6A0);
         }
         jumpBuf = 0; coyote = 0;
     }
-    if (!(held & KEY_A) && kvy < -JUMP_CUT) kvy = -JUMP_CUT;
-    kvy += GRAVITY;
-    if (kvy > MAX_FALL) kvy = MAX_FALL;
-
-    if (pressed & KEY_B) plant();
+    if (!popped && !(held & KEY_A) && kvy < -JUMP_CUT) kvy = -JUMP_CUT;
+    if (popped && kvy > 0) {              // popcorn floats down
+        kvy += POP_GRAVITY;
+        if (kvy > POP_FALL) kvy = POP_FALL;
+    } else {
+        kvy += GRAVITY;
+        if (kvy > MAX_FALL) kvy = MAX_FALL;
+    }
 
     move_x();
     move_y();
+    if (popped && onGround) {             // landed: back to being a kernel
+        popped = 0;
+        noise(1, 0x44);
+        spawn_puff(kip_center_x() - 5, (ky >> SUB) + KIP_H - 3, -10, -4, 14);
+        spawn_puff(kip_center_x() + 5, (ky >> SUB) + KIP_H - 3, 10, -4, 14);
+    }
     if (onGround && abs32(kvx) > 2) runAnim += abs32(kvx); else if (onGround) runAnim = 0;
     if (hurtTimer) hurtTimer--;
 
-    // Restart points: walking past a soil patch saves your place.
-    for (s32 i = 0; i < SOIL_COUNT; i++) {
-        s32 sx = SoilInfo[i * 3], sy = SoilInfo[i * 3 + 1];
-        if (onGround && (kip_center_x() >> 3) == sx && (((ky >> SUB) + KIP_H) >> 3) == sy) {
-            checkX = ((sx - 1) * 8) << SUB; checkY = ((sy * 8) - KIP_H) << SUB;
-        }
+    // Restart points: walking over a hot stone saves your place.
+    // (Near it counts too: a pop can carry Kip over the stone itself.)
+    s32 st = onGround ? stone_here() : -1;
+    if (st >= 0) {
+        s32 sx = StoneInfo[st * 2], sy = StoneInfo[st * 2 + 1];
+        checkX = ((sx - 1) * 8) << SUB; checkY = ((sy * 8) - KIP_H) << SUB;
     }
 
     // Water (or falling off the bottom): splash, then try again from the restart point.
@@ -600,25 +618,37 @@ static void build_sprites(void)
     }
 
     // Hints over Kip's head.
-    if (hints && state == S_PLAY) {
-        s32 i = soil_here();
-        if (i >= 0 && !soilGrow[i]) {
-            const char *h = seedsHeld ? "B PLANT" : "NEED A SEED";
-            text((kx >> SUB) + 5 - cam - (text_width(h, 0) >> 1), (ky >> SUB) - 14, h, 0);
-        }
+    if (hints && state == S_PLAY && onGround && !heat && stone_here() >= 0) {
+        const char *h = "HOLD B TO POP";
+        text((kx >> SUB) + 5 - cam - (text_width(h, 0) >> 1), (ky >> SUB) - 14, h, 0);
+    }
+
+    // The heat meter over Kip's head, in eighths.
+    s32 sx = (kx >> SUB) - 3 - cam, sy = (ky >> SUB) - 2 + 1;
+    if (heat && state == S_PLAY) {
+        s32 bar = heat >> 3; if (bar > 8) bar = 8;
+        sprite(sx, sy - 9, SHAPE_WIDE, SIZE_0, (u16)(O_HEAT0 + bar * 2) | PRIO(1));
     }
 
     // Sparkles
     for (s32 i = 0; i < MAX_FX; i++)
         if (fxLife[i] && (fxLife[i] > 6 || (frames & 1)))
-            sprite((fxX[i] >> SUB) - 4 - cam, (fxY[i] >> SUB) - 4, SHAPE_SQUARE, SIZE_0, O_SPARKLE | PRIO(1));
+            sprite((fxX[i] >> SUB) - 4 - cam, (fxY[i] >> SUB) - 4, SHAPE_SQUARE, SIZE_0,
+                   (fxPuff[i] ? O_PUFF : O_SPARKLE) | PRIO(1));
 
-    // Kip (blinks while hurt; hidden after a splash)
-    s32 sx = (kx >> SUB) - 3 - cam, sy = (ky >> SUB) - 2 + 1;
+    // Kip (blinks while hurt; hidden after a splash). While heating he shakes harder and
+    // harder and uses palette 3, which turns red. As popcorn he wobbles from side to side.
     if (state != S_SPLASH && !(hurtTimer & 4)) {
-        s32 f = !onGround ? 3 : runAnim ? 1 + ((runAnim >> 7) & 1) : 0;
-        if (state == S_GOAL) f = (stateTimer & 16) ? 3 : 0;
-        sprite(sx, sy, SHAPE_SQUARE, SIZE_1 | (facingLeft ? FLIP_H : 0), (u16)(O_KIP0 + f * 4) | PRIO(1));
+        if (popped) {
+            sprite(sx, sy, SHAPE_SQUARE, SIZE_1 | ((frames & 16) ? FLIP_H : 0), O_POPCORN | PRIO(1));
+            if (sy < -12) sprite(sx + 4, 0, SHAPE_SQUARE, SIZE_0, O_PUFF | PRIO(0));   // off the top: show where he is
+        } else {
+            s32 f = !onGround ? 3 : runAnim ? 1 + ((runAnim >> 7) & 1) : 0;
+            if (state == S_GOAL) f = (stateTimer & 16) ? 3 : 0;
+            s32 shake = heat > HEAT_MAX * 3 / 4 ? ((frames & 2) ? 1 : -1) : heat > HEAT_MAX / 3 ? ((frames & 4) ? 1 : 0) : 0;
+            sprite(sx + shake, sy, SHAPE_SQUARE, SIZE_1 | (facingLeft ? FLIP_H : 0),
+                   (u16)(O_KIP0 + f * 4) | PRIO(1) | (heat ? PAL(3) : 0));
+        }
     }
 
     // Seeds bob up and down.
@@ -648,7 +678,7 @@ static void build_sprites(void)
         for (s32 ty = ((ky >> SUB) + KIP_H) >> 3; ty < LEVEL_H; ty++) {
             s32 c = cell(tx, ty);
             if (solid(c) || one_way(c)) {
-                s32 gy = (ty << 3) + (c == T_DIRT || c == T_SOIL ? 2 : 0) - 4;   // centre it on the surface
+                s32 gy = (ty << 3) + (c == T_DIRT || c == T_STONE ? 2 : 0) - 4;   // centre it on the surface
                 if (gy - ((ky >> SUB) + KIP_H) < 48)
                     sprite(sx, gy, SHAPE_WIDE | SEE_THROUGH, SIZE_1, O_SHADOW | PRIO(1));
                 break;
@@ -691,6 +721,23 @@ static void set_scroll(void)
     REG_BGHOFS(0) = (u16)(cam + (cam >> 1));                // foreground: one and a half
 }
 
+// Kip's heating colours: blend his body colours (1-3 in palette 0) toward red as the heat
+// rises, into palette 3. Close to popping he flickers white-hot.
+static u16 mix(u16 a, u16 b, s32 t)      // t = 0 (all a) .. 16 (all b)
+{
+    s32 r = (a & 31) + ((((b & 31) - (a & 31)) * t) >> 4);
+    s32 g = ((a >> 5) & 31) + (((((b >> 5) & 31) - ((a >> 5) & 31)) * t) >> 4);
+    s32 bl = ((a >> 10) & 31) + (((((b >> 10) & 31) - ((a >> 10) & 31)) * t) >> 4);
+    return (u16)(r | (g << 5) | (bl << 10));
+}
+
+static void heat_palette(void)
+{
+    s32 t = (heat << 4) / HEAT_MAX;      // HEAT_MAX is a power of two, so this is a shift
+    u16 to = (t > 12 && (frames & 2)) ? 0x7FFF : 0x0C5F;   // white-hot flicker, or red
+    for (s32 c = 1; c <= 3; c++) OBJ_PAL[16 * 3 + c] = mix(ObjPalette[c], to, t);
+}
+
 static void ripple(void)
 {
     volatile u16 *p = BG_PAL + 16 * 1;   // the ground palette
@@ -714,7 +761,7 @@ int main(void)
     copy32(BG_VRAM, BgTiles, sizeof BgTiles / 4);
     copy32(OBJ_VRAM, ObjTiles, sizeof ObjTiles / 4);
     for (s32 i = 0; i < 64; i++) BG_PAL[i] = BgPalette[i];
-    for (s32 i = 0; i < 48; i++) OBJ_PAL[i] = ObjPalette[i];
+    for (s32 i = 0; i < 64; i++) OBJ_PAL[i] = ObjPalette[i];
     for (s32 i = 0; i < 6 * 1024; i++) SCREEN_BLOCK(SB_FRONT)[i] = 0;   // blocks 24-29
     load_map(SB_SKY, SkyMap, SKYMAP_W);
     load_map(SB_HILLS, HillsMap, HILLSMAP_W);
@@ -763,6 +810,7 @@ int main(void)
         case S_SPLASH:
             if (--stateTimer == 0) {
                 kx = checkX + (3 << SUB); ky = checkY; kvx = kvy = 0;
+                heat = heatHeld = popped = 0;
                 hurtTimer = 60; state = S_PLAY;
             }
             update_beetles();
@@ -773,7 +821,6 @@ int main(void)
             if (stateTimer > 100 && (pressed & KEY_START)) { reset_game(); state = S_PLAY; }
             break;
         }
-        update_vines();
         update_fx();
         update_tune();
         update_camera();
@@ -784,11 +831,7 @@ int main(void)
         for (s32 i = 0; i < 128 * 4; i++) OAM[i] = oamBuf[i];
         set_scroll();
         stream_columns();
-        for (s32 i = 0; i < dirtyCount; i++) {
-            s32 x = dirtyX[i];
-            if (colOwner[x & 63] == x) draw_cell(x, dirtyY[i]);
-        }
-        dirtyCount = 0;
+        heat_palette();
         if ((frames & 7) == 0) ripple();
     }
 }

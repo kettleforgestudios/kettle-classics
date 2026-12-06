@@ -60,7 +60,7 @@ BG_PALETTES = [
     [(9, 15, 29), (1, 4, 2), (2, 7, 3), (4, 11, 4)] + [(0, 0, 0)] * 12,
     # 1: the ground layer
     [(0, 0, 0), (6, 3, 2), (12, 7, 3), (17, 10, 5), (22, 15, 8), (5, 14, 4), (9, 21, 5), (16, 27, 8),
-     (13, 8, 3), (22, 15, 7), (4, 15, 6), (12, 25, 8), (3, 8, 18), (6, 14, 24), (16, 24, 30), (31, 12, 16)],
+     (13, 8, 3), (22, 15, 7), (4, 15, 6), (12, 25, 8), (3, 8, 18), (6, 14, 24), (16, 24, 30), (31, 13, 5)],   # 15: ember orange (hot stones, flowers)
     # 2: hills
     [(0, 0, 0), (20, 19, 28), (17, 16, 25), (11, 12, 21), (15, 16, 25), (8, 9, 17)] + [(0, 0, 0)] * 10,
     # 3: sky
@@ -70,13 +70,16 @@ BG_PALETTES = [
 OBJ_PALETTES = [
     # 0: Kip, seeds, sparkles, text
     [(0, 0, 0), (14, 7, 1), (30, 21, 4), (31, 29, 16), (4, 2, 1), (15, 9, 4), (24, 16, 8), (2, 4, 1),
-     (31, 31, 28), (31, 30, 22), (3, 2, 6)] + [(0, 0, 0)] * 5,
+     (31, 31, 28), (31, 30, 22), (3, 2, 6), (31, 5, 3), (31, 17, 2), (24, 25, 27)] + [(0, 0, 0)] * 2,
     # 1: beetles
     [(0, 0, 0), (3, 1, 6), (14, 4, 16), (21, 8, 22), (28, 18, 29), (6, 3, 8), (31, 31, 31)] + [(0, 0, 0)] * 9,
     # 2: the flower
     [(0, 0, 0), (8, 2, 6), (31, 10, 16), (31, 20, 24), (31, 26, 6), (24, 16, 2), (6, 18, 5), (12, 26, 8)]
     + [(0, 0, 0)] * 8,
 ]
+# 3: Kip while he heats up. It starts as a copy of palette 0; main.c blends his body colours
+# toward red every frame as the heat rises.
+OBJ_PALETTES.append(list(OBJ_PALETTES[0]))
 
 # ---------------------------------------------------------------------------
 # Painted backgrounds. Each is a list of rows of colour numbers.
@@ -271,47 +274,17 @@ LOG_L = pic('''
     ........
 ''')
 LOG_R = flip_h(LOG_L)
-SOIL = pic('''
+# A hot stone: a little heap of pebbles with glowing cracks. Kip heats up twice as fast on it.
+HOT_STONE = pic('''
     ........
-    .2..2..2
-    21221221
-    22222222
-    12212212
-    22222222
-    32323232
-    33333333
+    ..1111..
+    .134f31.
+    13f43f31
+    1344f431
+    13f3343f
+    2133f312
+    22111122
 ''')
-STALK = pic('''
-    ...ab...
-    ...ab...
-    ..ab....
-    ..ab....
-    ...ab...
-    ...ab...
-    ....ab..
-    ...ab...
-''')
-LEAF_L = pic('''
-    ........
-    ........
-    .....bbb
-    ...bbbbb
-    .abbbbbb
-    ..aaaaaa
-    ....aaaa
-    ........
-''')
-LEAF_M = pic('''
-    ...ab...
-    ...ab...
-    bbbabbbb
-    bbbbbbbb
-    bbbbbbbb
-    aaaaaaaa
-    aaaabaaa
-    ...ab...
-''')
-LEAF_R = flip_h(LEAF_L)
 WATER = [[12 + ((x + y * 2) // 3) % 3 for x in range(8)] for y in range(8)]
 WATER_TOP = [[0] * 8, [0] * 8, [14] * 8] + WATER[3:]
 DECOS = [pic('''
@@ -440,6 +413,52 @@ SQUASHED = pic('''
     ..111111111111..
     ................
 ''')
+
+# Kip after he POPs: a fluffy piece of popcorn with his face in the middle.
+POPCORN = pic('''
+    ....5555..555...
+    ...59995559995..
+    ..5999999599995.
+    .599959999999995
+    .599999999999995
+    559999999999995.
+    5999994999499995
+    5999994999499995
+    .59999999999995.
+    .59999941149995.
+    599999994499995.
+    5999999999999995
+    .599955999599995
+    ..5995..5995955.
+    ...55....55..5..
+    ................
+''')
+# Steam puffs and the pop burst.
+PUFF = pic('''
+    ........
+    ..dd....
+    .dddd.d.
+    .ddddddd
+    ..dddddd
+    ...dddd.
+    ........
+    ........
+''')
+
+
+def heat_bar(level8):
+    """The heat meter over Kip's head, 16 x 8, filled `level8` eighths (0-8).
+    Yellow at the bottom of the scale, orange in the middle, red when nearly popping."""
+    px = blank(16, 8)
+    for x in range(1, 15):
+        px[2][x] = px[5][x] = 4             # dark outline
+    for y in (3, 4):
+        px[y][0] = px[y][15] = 4
+        for x in range(1, 15):
+            filled = x - 1 < level8 * 14 // 8
+            px[y][x] = (2 if x < 6 else 12 if x < 11 else 11) if filled else 10
+    return px
+
 
 SEED = pic('''
     ........
@@ -578,8 +597,8 @@ def main():
     for i, d in enumerate(DIRT):
         for e in range(4):
             put(f'DIRT{i}_{e}', edged(d, e & 1, e & 2))
-    for name, px in [('LOG_L', LOG_L), ('LOG_M', LOG_M), ('LOG_R', LOG_R), ('SOIL', SOIL), ('STALK', STALK),
-                     ('LEAF_L', LEAF_L), ('LEAF_M', LEAF_M), ('LEAF_R', LEAF_R), ('WATER', WATER),
+    for name, px in [('LOG_L', LOG_L), ('LOG_M', LOG_M), ('LOG_R', LOG_R), ('HOT_STONE', HOT_STONE),
+                     ('WATER', WATER),
                      ('WATER_TOP', WATER_TOP)] + [(f'DECO{i}', d) for i, d in enumerate(DECOS)]:
         put(name, px)
     for name, idx in ground.items():
@@ -603,6 +622,10 @@ def main():
     sprite('BEETLE0', BEETLE[0])
     sprite('BEETLE1', BEETLE[1])
     sprite('SQUASHED', SQUASHED)
+    sprite('POPCORN', POPCORN)
+    sprite('PUFF', PUFF)
+    for i in range(9):
+        sprite(f'HEAT{i}', heat_bar(i))
     sprite('SEED', SEED)
     sprite('SPARKLE', SPARKLE)
     sprite('SHADOW', SHADOW)
@@ -636,8 +659,8 @@ def main():
     out.append(c_array('s16', 'SeedXY', [v for s in level.seeds for v in s], 16, '{}'))
     out.append(f'#define BEETLE_COUNT {len(level.beetles)}')
     out.append(c_array('s16', 'BeetleXY', [v for b in level.beetles for v in b], 16, '{}'))
-    out.append(f'#define SOIL_COUNT {len(level.soils)}')
-    out.append(c_array('s16', 'SoilInfo', [v for s in level.soils for v in s], 16, '{}'))
+    out.append(f'#define STONE_COUNT {len(level.stones)}')
+    out.append(c_array('s16', 'StoneInfo', [v for s in level.stones for v in s], 16, '{}'))
     out.append(f'#define START_X {level.start[0]}\n#define START_Y {level.start[1]}')
     out.append(f'#define GOAL_X {level.goal[0]}\n#define GOAL_Y {level.goal[1]}')
     Path('art.h').write_text('\n'.join(out) + '\n')
