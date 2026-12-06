@@ -247,6 +247,128 @@ LoadStage:
     ld de, TextEndless
     jp SetMessage2
 
+; BackdropTile: b = world row, c = column. Returns a = the background
+; picture for that square when there's no plant on it: the goal line, the
+; farm scenery near the ground, a big cloud, a star high up, or plain sky (0).
+; Keeps bc, de and hl.
+; (The sky's colour itself isn't in the tiles: it comes from the shades that
+; change partway down the screen, see SetupShades in main.asm.)
+BackdropTile:
+    ld a, [wGoalRow]
+    cp b
+    jr nz, .notGoal
+    ld a, TILE_GOAL
+    ret
+.notGoal
+    ld a, b
+    cp HORIZON_ROW
+    jr c, .sky
+    ; Scenery: look it up in HorizonMap (8 rows of 20, 0 = sky).
+    push hl
+    push de
+    sub HORIZON_ROW         ; a = scenery row 0-7
+    ld l, a
+    ld h, 0
+    add hl, hl
+    add hl, hl              ; x4
+    ld e, l
+    ld d, h
+    add hl, hl
+    add hl, hl              ; x16
+    add hl, de              ; x20
+    ld e, c
+    ld d, 0
+    add hl, de
+    ld de, HorizonMap
+    add hl, de
+    ld a, [hl]
+    pop de
+    pop hl
+    ret
+.sky
+    cp DUSK_ROW
+    jr c, .stars
+    jr nz, .notDuskFade
+    ld a, TILE_FADE         ; the top row of the haze: the evening fades in
+    ret
+.notDuskFade
+    cp HAZE_ROW
+    jr nz, .notHazeFade
+    ld a, TILE_FADE + 1     ; the top row of the day: the haze fades in
+    ret
+.notHazeFade
+    ; Big clouds: one in each block of 6 rows from row 26 down to the
+    ; scenery, two rows tall and four wide, at a column from a little table.
+    sub DUSK_ROW + 2        ; a = rows below the first cloud block
+    jr c, .empty
+    push de
+    ld d, 0                 ; d = block number
+.block
+    cp 6
+    jr c, .inBlock
+    sub 6
+    inc d
+    jr .block
+.inBlock
+    ld e, a                 ; e = row inside the block (0-5)
+    cp 2
+    jr nc, .noCloud         ; only rows 0 and 1 of a block have a cloud
+    push hl
+    ld a, d
+    ld hl, CloudCols
+    ADD_A_TO_HL
+    ld a, c
+    sub [hl]                ; a = column inside the cloud
+    pop hl
+    cp 4
+    jr nc, .noCloud
+    bit 0, e
+    jr z, .top
+    add a, 4                ; the bottom half's tiles come after the top's
+.top
+    add a, TILE_SKYCLOUD
+    pop de
+    ret
+.noCloud
+    pop de
+.empty
+    xor a
+    ret
+.stars
+    ; Stars: each evening row has a big star and a small one, at columns
+    ; looked up in StarCols (a row's small star uses the entry 7 rows on).
+    push hl
+    ld a, b
+    ld hl, StarCols
+    ADD_A_TO_HL
+    ld a, [hl]
+    cp c
+    jr z, .bigStar
+    ld a, b
+    add a, 7
+    ld hl, StarCols
+    ADD_A_TO_HL
+    ld a, [hl]
+    pop hl
+    cp c
+    jr nz, .empty
+    ld a, TILE_STAR + 1     ; small star
+    ret
+.bigStar
+    pop hl
+    ld a, TILE_STAR
+    ret
+
+; A scattered column (0-19) for each evening row; $FF = no star.
+StarCols:
+    db 3, 15, $FF, 9, 18, 1, 12, $FF, 6, 16, 0, 11, $FF, 4, 19, 8
+    db 13, 2, $FF, 17, 7, 10, 5, 14, 1, 18, 9, 3, 15, 6, 12, 0
+
+; The left column of the big cloud in each 6-row block (from row 26 down).
+; They stay near the edges, where the plant grows less.
+CloudCols:
+    db 1, 15, 2, 14, 0
+
 ; PlantSeed: the soil, the seed (the first piece of plant, and the first bud)
 ; and the camera looking at it.
 PlantSeed:
@@ -263,39 +385,107 @@ PlantSeed:
     ld bc, WORLD_COLS
     ld a, TILE_SOIL
     call MemFill
-    ; The dotted goal line, right across the sky.
+    ; The goal line's row, then the sky and scenery above the soil, row by
+    ; row (BackdropTile picks the picture for each square).
     ld a, [wTarget]
     ld b, a
     ld a, GROUND_ROW
     sub b
     ld [wGoalRow], a
+    ; Then the sky and scenery above the soil. This draws the same picture
+    ; BackdropTile gives square by square, but a whole kind at a time, which
+    ; is much quicker (the stage would take a while to appear otherwise).
+    ld hl, wGrid
+    ld bc, WORLD_COLS * HORIZON_ROW
+    xor a
+    call MemFill            ; plain sky...
+    ld hl, wGrid + WORLD_COLS * HORIZON_ROW
+    ld de, HorizonMap
+    ld bc, WORLD_COLS * (GROUND_ROW - HORIZON_ROW)
+    call MemCopy            ; ...the farm scenery near the ground...
+    ld hl, wGrid + WORLD_COLS * DUSK_ROW
+    ld bc, WORLD_COLS
+    ld a, TILE_FADE
+    call MemFill            ; ...the band edges fading in...
+    ld hl, wGrid + WORLD_COLS * HAZE_ROW
+    ld bc, WORLD_COLS
+    ld a, TILE_FADE + 1
+    call MemFill
+    ; ...two stars in each evening row (the small one first, so a big one
+    ; wins if they land on the same square, as in BackdropTile)...
+    ld b, 0
+.starRow
+    ld a, b
+    add a, 7
+    ld e, TILE_STAR + 1
+    call .star
+    ld a, b
+    ld e, TILE_STAR
+    call .star
+    inc b
+    ld a, b
+    cp DUSK_ROW
+    jr c, .starRow
+    ; ...and a big cloud in each block of 6 rows from row 26.
+    ld b, DUSK_ROW + 2
+    ld de, CloudCols
+.cloud
+    ld a, [de]
+    ld c, a
+    call GridAddress
+    ld a, TILE_SKYCLOUD
+    call .cloudRow          ; the top half...
+    push de
+    ld de, WORLD_COLS - 4
+    add hl, de              ; (the same columns, one row down)
+    pop de
+    call .cloudRow          ; ...and the bottom half
+    inc de
+    ld a, b
+    add a, 6
+    ld b, a
+    cp HORIZON_ROW
+    jr c, .cloud
+    ; The goal line goes over everything.
+    ld a, [wGoalRow]
     ld b, a
     ld c, 0
     call GridAddress
     ld bc, WORLD_COLS
     ld a, TILE_GOAL
     call MemFill
-    ; A faint puff of cloud every 7 rows, at a random column, so you can see
-    ; the sky go by as the screen scrolls.
-    ld b, 3
-.puff
-    ld a, [wGoalRow]
-    cp b
-    jr z, .nextPuff
-    call NextRandom
-    and 15
+    jr .grassTop
+.cloudRow                   ; 4 tiles from a at hl (a and hl move on)
+    ld c, 4
+.cloudTile
+    ld [hli], a
     inc a
-    ld c, a                 ; column 1-16
+    dec c
+    jr nz, .cloudTile
+    ret
+.star                       ; star e in row b, at column StarCols[a] ($FF = none)
+    ld hl, StarCols
+    ADD_A_TO_HL
+    ld a, [hl]
+    cp $FF
+    ret z
+    ld c, a
     call GridAddress
-    ld [hl], TILE_PUFF
+    ld [hl], e
+    ret
+.grassTop
+    ; Two kinds of grass on top of the soil, every other square, so it
+    ; doesn't look like one tile stamped over and over.
+    ld b, GROUND_ROW
+    ld c, 1
+    call GridAddress
+    ld b, WORLD_COLS / 2
+.grass
+    ld [hl], TILE_SOIL_TOP + 1
     inc hl
-    ld [hl], TILE_PUFF + 1
-.nextPuff
-    ld a, b
-    add a, 7
-    ld b, a
-    cp ROOT_ROW - 6
-    jr c, .puff
+    inc hl
+    dec b
+    jr nz, .grass
     ; The seed: piece 0, joined down into the soil.
     ld b, ROOT_ROW
     ld c, ROOT_COL
@@ -716,7 +906,7 @@ SpawnDrop:
     srl a
     ld e, a                 ; e = c / 2
     ld a, [wCloudX]
-    add a, 4                ; cloud is 16 wide, drop is 8: centre it
+    add a, 8                ; cloud is 24 wide, drop is 8: centre it
     add a, b
     sub e
     ld [hl], a
@@ -1939,12 +2129,7 @@ CutPlant:
     ld c, a
     ld b, [hl]
     call GridAddress
-    ld a, [wGoalRow]
-    cp b
-    ld a, 0                 ; sky again...
-    jr nz, .sky
-    ld a, TILE_GOAL         ; ...or the goal line
-.sky
+    call BackdropTile       ; the sky (or cloud, star, goal line) again
     ld [hl], a
     ld a, b
     call MarkRowDirty
@@ -2682,8 +2867,8 @@ BigClear:
 ; Sprites
 ; -----------------------------------------------------------------------------
 
-; DrawPlaySprites: cloud (slots 0-3), drops (4-11), bugs (12-19), falling
-; pieces (20-23), tip view gauges (24-27), sun (28-31), wind arrows (32-33).
+; DrawPlaySprites: cloud (slots 0-5), drops (6-13), bugs (14-21), falling
+; pieces (22-25), tip view gauges (26-29), sun (30-33), wind arrows (34-35).
 DrawPlaySprites:
     ; Tired cloud uses the pale palette (sprite palette 1).
     ld e, 0
@@ -2698,9 +2883,9 @@ DrawPlaySprites:
     ld c, a
     ld d, TILE_CLOUD
     ld hl, ShadowOAM + SLOT_MAIN * 4
-    call Draw16x16
+    call Draw24x16          ; 24 wide: 6 sprites
 
-    ; Drops: hl now points at slot 4.
+    ; Drops: hl now points at slot 6.
     ld de, wDrops
     ld b, MAX_DROPS
 .drop

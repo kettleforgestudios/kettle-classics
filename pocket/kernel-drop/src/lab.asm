@@ -361,7 +361,7 @@ LabSprites:
     ld bc, (40 << 8) | 16   ; b = top 40, c = left 16
     ld d, TILE_CLOUD
     ld e, 0
-    call Draw16x16
+    call Draw24x16
     ld bc, (40 << 8) | 128
     ld d, TILE_BUG
     ld e, 0

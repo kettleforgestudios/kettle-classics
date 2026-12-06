@@ -48,10 +48,10 @@ DEF MENU_COL    EQU 6      ; column of the menu arrow
 ; The window layer (which never scrolls) is a panel at the bottom: one row for
 ; the score bar, and two message rows that slide into view when needed.
 DEF CLOUD_MIN_X EQU 0      ; cloud can move from the left edge...
-DEF CLOUD_MAX_X EQU 144    ; ...to the right edge (screen 160 - cloud 16)
+DEF CLOUD_MAX_X EQU 136    ; ...to the right edge (screen 160 - cloud 24)
 DEF CLOUD_TOP   EQU 8      ; highest the cloud can go
 DEF CLOUD_LOW   EQU 40     ; lowest the cloud can go
-DEF CLOUD_START_X EQU 64   ; starts right over the seed (column 9)
+DEF CLOUD_START_X EQU 60   ; starts right over the seed (column 9)
 DEF CLOUD_START_Y EQU 24
 DEF PANEL_SHUT  EQU 136    ; window top when only the score bar shows
 DEF PANEL_OPEN  EQU 120    ; window top when the two message rows show too
@@ -198,14 +198,28 @@ DEF STATE_ENDING EQU 2
 DEF STATE_LAB    EQU 3
 
 ; Sprite slots in the sprite table (each slot is 4 bytes)
-DEF SLOT_MAIN   EQU 0      ; slots 0-3: Kip (title/ending/Lab) or the cloud (play)
-DEF SLOT_DROPS  EQU 4      ; slots 4-11: water drops
-DEF SLOT_BUGS   EQU 12     ; slots 12-19: two bugs
-DEF SLOT_PIECES EQU 20     ; slots 20-23: falling pieces of plant
-DEF SLOT_GAUGES EQU 24     ; slots 24-27: tip view water gauges
-DEF SLOT_SUN    EQU 28     ; slots 28-31: the sun (top-right)
-DEF SLOT_WIND   EQU 32     ; slots 32-33: wind arrows (top-left)
-DEF SLOT_COUNT  EQU 34
+DEF SLOT_MAIN   EQU 0      ; slots 0-5: Kip (title/ending/Lab) or the cloud (play, 24 wide)
+DEF SLOT_DROPS  EQU 6      ; slots 6-13: water drops
+DEF SLOT_BUGS   EQU 14     ; slots 14-21: two bugs
+DEF SLOT_PIECES EQU 22     ; slots 22-25: falling pieces of plant
+DEF SLOT_GAUGES EQU 26     ; slots 26-29: tip view water gauge
+DEF SLOT_SUN    EQU 30     ; slots 30-33: the sun (top-right)
+DEF SLOT_WIND   EQU 34     ; slots 34-35: wind arrows (top-left)
+DEF SLOT_COUNT  EQU 36
+
+; --- Sky shades -------------------------------------------------------------------
+; The sky changes as the plant climbs: day near the ground, a pale haze higher
+; up, and evening with stars near the top. It's done like many late Game Boy
+; games did it: the background shades (rBGP) are switched partway down the
+; screen, on the line where a band starts, by the STAT interrupt. The window
+; (the bottom panel) gets its own reversed shades: light text on a dark bar.
+DEF HAZE_ROW    EQU 44     ; world rows above this one are in the haze
+DEF DUSK_ROW    EQU 24     ; ...and above this one it's evening
+DEF HORIZON_ROW EQU GROUND_ROW - 8 ; the scenery (silo, barn, tree) fills 8 rows
+DEF PAL_DAY  EQU %11100100 ; colour 0 white, 1 light, 2 dark, 3 black
+DEF PAL_HAZE EQU %11100001 ; sky (0) light grey, highlights (1) white
+DEF PAL_DUSK EQU %11010010 ; sky (0) dark grey, highlights and stars (1) white
+DEF PAL_HUD  EQU %00011011 ; reversed: black bar, white letters
 
 ; =============================================================================
 ; Memory we use (work RAM). Fixed addresses so automatic tests can find them
@@ -309,12 +323,19 @@ wLabSeconds::  dw  ; ...and seconds (BCD)
 wLabTick::     db  ; frames toward the next second
 wLabLines::    ds 40 ; two 20-tile rows the Lab pages draw into
 wLabDirty::    db
+wVBlankDone::  db  ; set by the VBlank interrupt: a new frame has started
+wSplitIdx::    db  ; next entry of wSplits for the STAT interrupt
+wSplits::      ds 8 ; shade changes this frame: shades, next line, shades, ... $FF
+wNextTop::     db  ; next frame's shades at the top of the screen...
+wNextLine::    db  ; ...the line of its first change ($FF = none)...
+wNextSplits::  ds 8 ; ...and its list (copied into wSplits at VBlank)
 wStateEnd::
 
     ; Tips and bugs are stepped through with "inc l", which never carries into
     ; h, so each table must sit inside one 256-byte page.
     ASSERT HIGH(wTips) == HIGH(wTips + MAX_TIPS * TIP_SIZE - 1)
     ASSERT HIGH(wBugs) == HIGH(wBugs + MAX_BUGS * BUG_SIZE - 1)
+    ASSERT HIGH(wSplits) == HIGH(wSplits + 7)
 
 ; The plant: a map of the whole world (which tile is in each spot) and the
 ; list of pieces. Also cleared when a stage starts.
@@ -352,6 +373,11 @@ SECTION "Header", ROM0[$100]
 ; The VBlank interrupt: runs once per frame, right after the screen is drawn.
 SECTION "VBlank interrupt", ROM0[$40]
     jp VBlankHandler
+
+; The STAT interrupt: we only use its "line compare" (rLY = rLYC), to switch
+; the background shades partway down the screen (see SetupShades).
+SECTION "STAT interrupt", ROM0[$48]
+    jp StatHandler
 
 ; =============================================================================
 ; Start-up
@@ -411,7 +437,11 @@ Start:
     ld a, 128               ; near the bottom of the screen
     ldh [rWY], a
 
-    ld a, IEF_VBLANK
+    ld a, $FF
+    ldh [rLYC], a           ; no line compare yet (rLY never reaches 255)
+    ld a, STATF_LYC
+    ldh [rSTAT], a
+    ld a, IEF_VBLANK | IEF_STAT
     ldh [rIE], a
     xor a
     ldh [rIF], a
@@ -427,7 +457,12 @@ Start:
 ; Then:  read buttons, update the current screen, play sounds.
 ; =============================================================================
 MainLoop:
-    halt                    ; sleep until the next VBlank interrupt
+    halt                    ; sleep until an interrupt...
+    ld a, [wVBlankDone]
+    and a
+    jr z, MainLoop          ; ...a shade change (STAT) doesn't count: sleep again
+    xor a
+    ld [wVBlankDone], a
     call VBlankJobs
     call ReadJoypad
     call NextRandom         ; stir the random numbers every frame
@@ -442,6 +477,7 @@ MainLoop:
     ld l, a
     call CallHL
 
+    call SetupShades        ; next frame's sky shades (VBlank puts them in)
     call UpdateSound
     jr MainLoop
 
@@ -518,9 +554,10 @@ VBlankJobs:
 ; ShakeScreen: a big clear shakes the screen for a moment. The background is
 ; nudged with the scroll registers, using ShakeTable (biggest nudges first,
 ; dying away). The Lab scrolls the screen itself, so it's left alone there.
-; On the play screen this is also where the camera and the bottom panel are
-; set, once per frame, while it's safe: the vertical scroll is the camera's
-; height (its low byte: the map is a ring of 256 pixels), plus any shake.
+; On the play screen this is also where the camera, the bottom panel and the
+; sky shades are set, once per frame, while it's safe: the vertical scroll is
+; the camera's height (its low byte: the map is a ring of 256 pixels), plus any
+; shake.
 ShakeScreen:
     ld a, [wGameState]
     cp STATE_LAB
@@ -564,6 +601,118 @@ ShakeTable:
     db $FE, 0,  2, $FF,  0, 1,    $FE, $FF, 2, 0
     db 0, $FE,  $FD, 1,  3, 0,    0, 2,    $FD, $FE
     ASSERT @ - ShakeTable == SHAKE_TIME * 2
+
+; SetupShades: the background shades for the next frame (worked out after
+; the game update; the VBlank interrupt puts them in, see VBlankHandler). Off the play screen:
+; plain day shades all the way down. On it: the shades for the band at the top
+; of the screen, then a list of lines where the STAT interrupt switches them
+; (the haze and evening band edges, if they're on screen, and the bottom panel).
+SetupShades:
+    ld a, [wGameState]
+    cp STATE_PLAY
+    jr z, .play
+    ld a, PAL_DAY
+    ld [wNextTop], a
+    ld a, $FF
+    ld [wNextLine], a       ; no changes
+    ret
+.play
+    ld a, [wCamRow]
+    call BandShades
+    ld [wNextTop], a        ; shades at the top of the screen
+    ld hl, wNextSplits
+    ld b, $FF               ; b = the first line to change on ($FF = none yet)
+    ld a, DUSK_ROW
+    ld c, PAL_HAZE          ; below the evening edge: haze
+    call .edge
+    ld a, HAZE_ROW
+    ld c, PAL_DAY           ; below the haze edge: day
+    call .edge
+    ld a, [wPanelY]
+    ld c, PAL_HUD           ; the bottom panel
+    call .add
+    ld [hl], $FF            ; end of the list
+    ld a, b
+    ld [wNextLine], a
+    ret
+.edge                       ; a = world row of a band edge, c = shades below it
+    push hl                 ; (RowToScreen uses hl: keep our list pointer)
+    call RowToScreen        ; (keeps bc)
+    pop hl                  ; (pop leaves the carry flag alone)
+    ret c                   ; not on screen
+    and a
+    ret z                   ; the very top line: already set above
+    ld e, a
+    ld a, [wPanelY]
+    cp e
+    ret c                   ; behind the panel
+    ret z
+    ld a, e
+.add                        ; add "change to shades c on line a" to the list
+    cp 144
+    ret nc                  ; below the screen: nothing to change
+    dec a                   ; the interrupt comes a line early: see StatHandler
+    ld e, a
+    ld a, b
+    cp $FF
+    jr nz, .notFirst
+    ld b, e                 ; the first change: its line goes into rLYC
+    jr .shades
+.notFirst
+    ld [hl], e              ; later ones: the line goes after the shades before it
+    inc hl
+.shades
+    ld [hl], c
+    inc hl
+    ret
+
+; BandShades: a = a world row. Returns the shades for its sky band.
+BandShades:
+    cp DUSK_ROW
+    jr nc, .notDusk
+    ld a, PAL_DUSK
+    ret
+.notDusk
+    cp HAZE_ROW
+    ld a, PAL_HAZE
+    ret c
+    ld a, PAL_DAY
+    ret
+
+; StatHandler: runs at the start of the line in rLYC, the line just above a
+; change. It waits for the quiet gap at the end of that line (HBlank, when
+; the screen isn't drawing) and switches to the next shades in the list, so
+; the new shades start cleanly on the line below. Then it sets rLYC to the
+; line of the change after that ($FF = none).
+StatHandler:
+    push af
+    push bc
+    push hl
+    ld a, [wSplitIdx]
+    add a, LOW(wSplits)
+    ld l, a
+    ld h, HIGH(wSplits)
+    ld b, [hl]              ; b = the new shades
+    inc hl
+    ld a, [hl]
+    ldh [rLYC], a           ; the next change's line
+.notGap
+    ldh a, [rSTAT]
+    and %11                 ; the screen's mode: 0 = HBlank, the gap
+    jr z, .notGap           ; (still in the gap of the line before? wait it out)
+.drawing
+    ldh a, [rSTAT]
+    and %11
+    jr nz, .drawing         ; wait for this line's gap
+    ld a, b
+    ldh [rBGP], a
+    ld a, [wSplitIdx]
+    add a, 2
+    ld [wSplitIdx], a
+    pop hl
+    pop bc
+    pop af
+    reti
 
 ; RoomInVBlank: carry clear = still early in VBlank (lines 144-148): safe to
 ; start a job. Carry set = too late, wait for the next frame.
@@ -697,6 +846,41 @@ Draw16x16:
     ld a, d
     ld [hli], a
     inc d                   ; next tile for the next part
+    ld a, e
+    ld [hli], a
+    ret
+
+; Draw24x16: write a 24x16 picture (6 sprites: top row left to right, then
+; the bottom row) into the sprite table copy. b = top, c = left, d = first tile,
+; e = flags, hl = first of 6 sprite slots. Leaves hl just after the 6th slot.
+Draw24x16:
+    ld a, b
+    add a, 16
+    ld b, a                 ; b = Y + 16
+    ld a, c
+    add a, 8
+    ld c, a                 ; c = X + 8
+    call .row
+    ld a, b
+    add a, 8
+    ld b, a
+.row                        ; three sprites side by side
+    push bc
+    call .one
+    call .one
+    call .one
+    pop bc
+    ret
+.one
+    ld a, b
+    ld [hli], a
+    ld a, c
+    ld [hli], a
+    add a, 8
+    ld c, a
+    ld a, d
+    ld [hli], a
+    inc d
     ld a, e
     ld [hli], a
     ret
@@ -840,8 +1024,28 @@ VBlankHandler:
     push de
     push hl
     call hOAMDMA
+    ; This frame's sky shades: the top shades now, then the list of changes
+    ; for the STAT interrupt (copied, so the game can work out the next
+    ; frame's list while this one is being shown).
+    ld a, [wNextTop]
+    ldh [rBGP], a
+    ld a, [wNextLine]
+    ldh [rLYC], a
+    ld hl, wNextSplits
+    ld de, wSplits
+    ld b, 8
+.copy
+    ld a, [hli]
+    ld [de], a
+    inc de
+    dec b
+    jr nz, .copy
+    xor a
+    ld [wSplitIdx], a
     ld hl, wFrameCount
     inc [hl]
+    ld a, 1
+    ld [wVBlankDone], a
     pop hl
     pop de
     pop bc

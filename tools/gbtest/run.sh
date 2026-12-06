@@ -56,7 +56,7 @@ run 600 \
   "expect:245:$(addr wPanelY):78" \
   "shot:250:$out/kernel-drop-intro.ppm" \
   "expect:365:$(addr wIntroTimer):00" "expect:366:$(addr wPanelY):88" "expectnot:380:$(addr wMusicTimer):00" \
-  "press:370:R:30"  "expectnot:405:$(addr wCloudX):40" \
+  "press:370:R:30"  "expectnot:405:$(addr wCloudX):3C" \
   "press:410:A:2"   "expectnot:413:$(addr wActiveDrops):00" \
   "shot:416:$out/kernel-drop-rain.ppm" \
   "press:420:U:10"  "expectnot:435:$(addr wCloudY):18" \

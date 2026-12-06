@@ -35,6 +35,7 @@ DEF rSTAT  EQU $FF41 ; screen status
 DEF rSCY   EQU $FF42 ; background scroll Y
 DEF rSCX   EQU $FF43 ; background scroll X
 DEF rLY    EQU $FF44 ; which screen line is being drawn right now (0-153)
+DEF rLYC   EQU $FF45 ; line compare: the STAT interrupt can fire when rLY reaches this
 DEF rDMA   EQU $FF46 ; starts a fast copy of sprite data into the sprite table
 DEF rBGP   EQU $FF47 ; background palette (4 shades)
 DEF rOBP0  EQU $FF48 ; sprite palette 0
@@ -44,6 +45,8 @@ DEF rWX    EQU $FF4B ; window layer: left edge + 7
 DEF rIE    EQU $FFFF ; which interrupts are allowed
 
 DEF IEF_VBLANK EQU %00000001 ; the "screen finished drawing" interrupt
+DEF IEF_STAT   EQU %00000010 ; the screen status interrupt (we use its line compare)
+DEF STATF_LYC  EQU %01000000 ; rSTAT bit: fire the STAT interrupt when rLY = rLYC
 
 ; Screen control bits we use
 DEF LCDCF_ON     EQU %10000000 ; screen on

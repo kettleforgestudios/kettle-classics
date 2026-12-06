@@ -6,7 +6,7 @@ no GBC-only features. Chapter 1 of the
 kernel's journey (seed → field → harvest → silo → kettle → POP). Working titles and names
 are placeholders.
 
-Status (Dec 5 2026): **reworked into the growing-plant game** (owner's idea, Dec 5 2026), on
+Status (Dec 6 2026): graphics upgrade landed (see Presentation). Dec 5 2026: **reworked into the growing-plant game** (owner's idea, Dec 5 2026), on
 `dev`, waiting for the owner's "push". The old seed-row game (Nov 22 2026, bundled into Kernelcade
 from f1458ab) is replaced. Still a Pocket (DMG) game: no Pocket Color features.
 
@@ -108,6 +108,16 @@ Genre: arcade / timing. Session: a polished 5-10 minute micro-game first.
 - Original pixel art only: Kip the kernel, cloud, drops, stems, leaves, buds, bugs, corn, sun.
 - Original chiptune music and sound effects (drip, sprout, wilt, buzz, crunch).
 - Screens: title, stage intro, play, pause, stage clear, game over, ending, Lab mode.
+- Graphics upgrade (Dec 6 2026, owner asked for a better-looking game):
+  - The sky changes as you climb: day near the ground, a light haze higher up, and a dark
+    evening sky with stars near the top. This is the classic trick of switching the background
+    shades (BGP) partway down the screen with the line-compare (STAT/LYC) interrupt. The switch
+    happens in the quiet gap at the end of a line (HBlank), so the edge is clean. Dithered fade
+    tiles soften each band edge.
+  - Farm scenery along the ground: silo, barn, tree, hills and fence (the middle stays open
+    for the plant). Big shaded clouds drift past as the screen scrolls.
+  - Thicker 4-pixel stem with a black outline, bigger leaves and buds, two kinds of grass,
+    a 24-pixel rain cloud, and a dark score bar with light text.
 
 ## Technical plan
 

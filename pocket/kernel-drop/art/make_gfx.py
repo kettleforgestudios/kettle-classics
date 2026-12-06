@@ -73,23 +73,23 @@ KIP = [
 ".......##.......",
 "................",
 ]
-CLOUD = [
-"................",
-"................",
-".....####.......",
-"....#----#.##...",
-"..###-----#--#..",
-".#----------#-#.",
-"#--------------#",
-"#--------------#",
-"#-------------+#",
-".#++--------++#.",
-"..##++++++++##..",
-"....########....",
-"................",
-"................",
-"................",
-"................",
+CLOUD = [   # 24x16: six tiles (top row left to right, then bottom row)
+"........................",
+"..........#####.........",
+"........##-----##.......",
+"...###.#---------#......",
+"..#---#-----------####..",
+".#-----------------.--#.",
+"#----------------------#",
+"#----------------------#",
+"#-----------------------#"[:24],
+"#+--------------------+#",
+".#++----------------++#.",
+"..#+++++--------+++++#..",
+"...##++++++++++++++##...",
+".....##############.....",
+"........................",
+"........................",
 ]
 DROP = [
 "...#....",
@@ -101,23 +101,33 @@ DROP = [
 "..###...",
 "........",
 ]
-SOIL_TOP = [
-"+.+..+.+",
-"++++++++",
-"#+#+##+#",
+SOIL_TOP = [  # grass on top of the soil (two versions, every other column)
+"#..#.#..",
+"+#.++#.#",
+"++#++++#",
+"-+++-+++",
 "########",
 "#+######",
-"####+###",
+"####-###",
 "##+#####",
+]
+SOIL_TOP2 = [
+".#..#..#",
+"#+.#+.#+",
+"++#++#++",
+"+-++++-+",
+"########",
+"#####+##",
+"#-######",
 "######+#",
 ]
 SOIL = [
 "########",
 "###+####",
-"########",
+"#-######",
 "#####+##",
 "#+######",
-"########",
+"####-###",
 "######+#",
 "##+#####",
 ]
@@ -217,40 +227,191 @@ EAR = [
 
 # Sky decorations (background): a faint puff of cloud (2 tiles) and the dotted
 # goal line. The plant can grow through them (they count as empty sky).
-PUFF_L = ["........", "........", "....--..", "..-----.", ".-------", "........", "........", "........"]
-PUFF_R = ["........", "........", "........", "--......", "----....", "........", "........", "........"]
-GOAL = ["........", "........", "........", "........", "+.+.+.+.", "........", "........", "........"]
+# Big sky clouds (background, 4x2 tiles). Filled with colour 0 (the sky's own
+# colour) and outlined, so the plant can grow across them without a box showing.
+SKY_CLOUD = [
+"................................",
+"...........####.................",
+".........##....##...###.........",
+"....###.#........###...#........",
+"...#...#................##......",
+"..#.......................#.....",
+".#.........................##...",
+"#............................#..",
+"#.............................#.",
+".#-..........................-#.",
+"..##--....................---#..",
+"....###-------....-------###....",
+".......###############.###......",
+"................................",
+"................................",
+"................................",
+]
+
+def fill_inside(art, inside="-", shade="+"):
+    # Colour the inside of an outlined shape: every '.' that can't be reached
+    # from the border is inside. The '-' shading along the bottom becomes '+'.
+    h, w = len(art), len(art[0])
+    g = [list(r.replace("-", shade)) for r in art]
+    out = set()
+    todo = [(x, y) for x in range(w) for y in (0, h - 1)] + [(x, y) for y in range(h) for x in (0, w - 1)]
+    while todo:
+        x, y = todo.pop()
+        if (x, y) in out or not (0 <= x < w and 0 <= y < h) or g[y][x] != ".":
+            continue
+        out.add((x, y))
+        todo += [(x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)]
+    for y in range(h):
+        for x in range(w):
+            if g[y][x] == "." and (x, y) not in out:
+                g[y][x] = inside
+    return ["".join(r) for r in g]
+
+# Light grey inside with a dark underside: in the daytime shades it's a pale
+# cloud on white, in the haze shades (light 0 and 1 swap) a white cloud on grey.
+SKY_CLOUD = fill_inside(SKY_CLOUD)
+# Stars for the evening sky up high (colour 1: white in the evening shades).
+STAR1 = ["........", "...-....", "..---...", "...-....", "........", "........", "........", "........"]
+STAR2 = ["........", "........", "........", "........", "......-.", "........", "........", "........"]
+# Fades: dither the darker sky above a band edge down into the band below.
+# ('+' shows dark grey in the haze shades, '-' light grey in the day shades.)
+def fade(c):
+    return [c+"."+c+"."+c+"."+c+".", "."+c+"."+c+"."+c+"."+c, c+"..."+c+"...", ".."+c+"..."+c+".",
+            c+"......."[:7], "....."+c+"..", "........", "........"]
+FADE_DUSK = fade("+")
+FADE_HAZE = fade("-")
+GOAL = ["........", "........", "........", "........", "++..++..", "........", "........", "........"]
+
+def horizon():
+    """The scenery just above the soil: 20 x 8 tiles (160 x 64 pixels).
+    A silo and a barn on the left, a tree on the right, low hills behind and a
+    fence. The middle (columns 7-11) stays open sky, because that's where the
+    plant grows (its tiles have a plain sky-coloured background)."""
+    import math
+    W, H = 160, 64
+    g = [["."] * W for _ in range(H)]
+    def put(x, y, ch):
+        if 0 <= x < W and 0 <= y < H:
+            g[y][x] = ch
+    # Far hills (light, dithered top edge).
+    for x in range(W):
+        top = int(44 + 5 * math.sin(x / 13.0) + 3 * math.sin(x / 5.0 + 1))
+        for y in range(top, H):
+            put(x, y, "-" if (y > top + 1 or (x + y) % 2 == 0) else ".")
+    # Near hills (darker, with a dark outline and a few light specks).
+    for x in range(W):
+        top = int(54 + 3 * math.sin(x / 9.0 + 2) + 2 * math.sin(x / 4.0))
+        put(x, top, "#")
+        for y in range(top + 1, H):
+            put(x, y, "-" if (x * 7 + y * 3) % 11 == 0 else "+")
+    # Silo: columns 1-2 (x 8-23), a rounded top.
+    for y in range(6, H):
+        for x in range(9, 23):
+            if y < 10:
+                # dome
+                dx = x - 15.5
+                if dx * dx + (y - 10) * (y - 10) * 4 > 49:
+                    continue
+            edge = x in (9, 22) or (y < 10 and abs(x - 15.5) + (10 - y) * 1.5 > 6)
+            ch = "#" if edge else ("+" if x >= 19 else "-")
+            if not edge and y % 8 == 0:
+                ch = "+"
+            put(x, y, ch)
+    for x in range(10, 22):
+        put(x, 9, "#")
+    # Barn: columns 3-6 (x 24-55), rows 4-7 of the picture (y 32-63).
+    for y in range(32, H):
+        for x in range(25, 55):
+            # gambrel roof
+            mid = 40
+            d = abs(x - mid)
+            roof_top = 32 + (d - 6) if d > 6 else 32
+            roof_top = 32 + max(0, d - 6) * 1
+            if y < roof_top:
+                continue
+            if y < 42:
+                ch = "#" if (y == roof_top or x in (25, 54)) else ("+" if (x + y) % 2 else "#")
+            else:
+                ch = "#" if x in (25, 54) or y == 42 else ("+" if x % 4 else "#")
+            put(x, y, ch)
+    # barn door with a cross
+    for y in range(50, H):
+        for x in range(34, 47):
+            ch = "-"
+            if x in (34, 46) or y == 50:
+                ch = "#"
+            elif abs((x - 34) - (y - 50) * 12 / 13) < 1 or abs((46 - x) - (y - 50) * 12 / 13) < 1:
+                ch = "#"
+            put(x, y, ch)
+    # Tree: columns 14-16 (x 112-135).
+    for y in range(40, H):
+        for x in range(122, 126):
+            put(x, y, "#" if x in (122, 125) else "+")
+    for y in range(14, 46):
+        for x in range(110, 138):
+            dx, dy = x - 124, y - 30
+            r2 = dx * dx + dy * dy
+            if r2 > 170:
+                continue
+            if r2 > 140:
+                ch = "#"
+            elif dx < -2 and dy < -2 and (x + y) % 2 == 0:
+                ch = "-"
+            else:
+                ch = "+" if (x * 3 + y * 5) % 7 else "#"
+            put(x, y, ch)
+    # Fence along the bottom (not in the open middle).
+    for x in range(W):
+        if 56 <= x < 96:
+            continue
+        if x % 16 in (2, 3):
+            for y in range(52, H):
+                put(x, y, "#")
+        put(x, 55, "#")
+        put(x, 60, "#")
+    # Keep the middle open sky.
+    for y in range(H):
+        for x in range(56, 96):
+            g[y][x] = "."
+    return ["".join(r) for r in g]
+
 
 # --- The plant (background tiles) ------------------------------------------------
 # Each stem tile joins the middle of the tile to some of its 4 edges. The joins
 # are 4 bits: 1 = up, 2 = down, 4 = left, 8 = right (same as PLANT_xxx in main.asm).
 # 16 plain stems, then the same 16 with a leaf on a free side.
-LEAF_L = ["........", "..#.....", ".#-#....", "#--#....", "#-#.....", ".#......", "........", "........"]
-LEAF_R = ["........", "........", "........", "......#.", ".....#-#", ".....#--#"[:8], "......#-", ".......#"]
+# Leaves are drawn over the stem's outline, so they look joined on.
+LEAF_L = ["##......", "#+#.....", "#++#....", "#+++....", ".#++....", "..##....", "........", "........"]
+LEAF_R = ["........", "........", "......##", ".....#+#", "....#++#", "....+++#", "....++#.", "....##.."]
 
 def overlay(base, art):
     rows = [list(r) for r in base]
     for y, line in enumerate(art):
         for x, ch in enumerate(line):
-            if ch != '.' and rows[y][x] == '.':
+            if ch != '.':
                 rows[y][x] = ch
     return ["".join(r) for r in rows]
 
 def stem(mask, leaf=False):
-    # The stem is 2 pixels thick (columns / rows 3-4).
+    # The stem is 4 pixels thick (columns / rows 2-5): a black outline on both
+    # sides, with a light and a dark stripe inside so it looks round.
     g = [["."] * 8 for _ in range(8)]
-    on = set((x, y) for x in range(3, 5) for y in range(3, 5))     # the middle knot
-    if mask & 1: on |= set((x, y) for x in range(3, 5) for y in range(0, 3))
-    if mask & 2: on |= set((x, y) for x in range(3, 5) for y in range(5, 8))
-    if mask & 4: on |= set((x, y) for x in range(0, 3) for y in range(3, 5))
-    if mask & 8: on |= set((x, y) for x in range(5, 8) for y in range(3, 5))
+    on = set((x, y) for x in range(2, 6) for y in range(2, 6))     # the middle knot
+    if mask & 1: on |= set((x, y) for x in range(2, 6) for y in range(0, 2))
+    if mask & 2: on |= set((x, y) for x in range(2, 6) for y in range(6, 8))
+    if mask & 4: on |= set((x, y) for x in range(0, 2) for y in range(2, 6))
+    if mask & 8: on |= set((x, y) for x in range(6, 8) for y in range(2, 6))
     for (x, y) in on:
-        # Dark on one side, a little lighter on the other: up/down parts are
-        # dark on the left, left/right parts dark along the bottom.
-        if x in (3, 4):
-            g[y][x] = "#" if x == 3 else "+"
+        # Outline where the stem meets the sky inside this tile (at the tile's
+        # edge the stem carries on into the next tile, so no outline there).
+        edge = any(0 <= x + dx < 8 and 0 <= y + dy < 8 and (x + dx, y + dy) not in on
+                   for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)))
+        if edge:
+            g[y][x] = "#"
         else:
-            g[y][x] = "#" if y == 4 else "+"
+            # Dark grey inside (not light grey: the higher sky shades turn
+            # light grey into white, and the stem should stay solid up there).
+            g[y][x] = "+"
     rows = ["".join(r) for r in g]
     if leaf:
         if not mask & 4:
@@ -260,9 +421,9 @@ def stem(mask, leaf=False):
     return rows
 
 # Buds: the growing tips. 3 looks (fine, thirsty, wilted) x 3 joins (down, left, right).
-BUD_FINE = ["..###...", ".#---#..", "#--+--#.", "#-+-+-#.", ".#---#..", "..###..."]
-BUD_THIRSTY = ["........", "........", ".####...", "#++++#..", "#+++#...", ".###...."]
-BUD_WILTED = ["........", "........", "........", "##......", "#+##....", ".##.###."]
+BUD_FINE = ["..####..", ".#----#.", "#--++--#", "#-+--+-#", "#--++--#", ".#----#.", "..####.."]
+BUD_THIRSTY = ["........", "........", "..####..", ".#++++#.", "#+++++#.", "#++++#..", ".####..."]
+BUD_WILTED = ["........", "........", "........", "........", "###.....", "#++###..", ".##++++#", "..#####."]
 
 def bud(look, join):
     base = stem({0: 2, 1: 4, 2: 8}[join])
@@ -324,9 +485,13 @@ def main():
     n = len(order) + 1
     consts = {}
     consts["TILE_KIP"] = n;      big(KIP, out, "Kip");      n += 4
-    consts["TILE_CLOUD"] = n;    big(CLOUD, out, "cloud");  n += 4
+    consts["TILE_CLOUD"] = n
+    for ty in (0, 8):
+        for tx in (0, 8, 16):
+            tile([l[tx:tx + 8] for l in CLOUD[ty:ty + 8]], out, "rain cloud part"); n += 1
     consts["TILE_DROP"] = n;     tile(DROP, out, "water drop");  n += 1
-    consts["TILE_SOIL_TOP"] = n; tile(SOIL_TOP, out, "soil surface"); n += 1
+    consts["TILE_SOIL_TOP"] = n; tile(SOIL_TOP, out, "grass on soil"); n += 1
+    tile(SOIL_TOP2, out, "grass on soil, second version"); n += 1
     consts["TILE_SOIL"] = n;     tile(SOIL, out, "soil");   n += 1
     consts["TILE_SPROUT"] = n;   tile(SPROUT, out, "sprout (ending)"); n += 1
     # Water gauges for the tip view: 8 levels.
@@ -339,9 +504,27 @@ def main():
     big(BUG_DOWN, out, "bug wings down"); n += 4
     consts["TILE_PIECE"] = n;    tile(PIECE, out, "falling piece of plant"); n += 1
     consts["TILE_EAR"] = n;      tile(EAR, out, "Kip's corn"); n += 1
-    consts["TILE_PUFF"] = n;     tile(PUFF_L, out, "sky puff, left"); n += 1
-    tile(PUFF_R, out, "sky puff, right"); n += 1
+    consts["TILE_SKYCLOUD"] = n
+    for ty in (0, 8):
+        for tx in range(0, 32, 8):
+            tile([l[tx:tx + 8] for l in SKY_CLOUD[ty:ty + 8]], out, "sky cloud part"); n += 1
+    consts["TILE_STAR"] = n;     tile(STAR1, out, "star"); n += 1
+    tile(STAR2, out, "small star"); n += 1
     consts["TILE_GOAL"] = n;     tile(GOAL, out, "goal line"); n += 1
+    consts["TILE_FADE"] = n;     tile(FADE_DUSK, out, "evening fading into haze"); n += 1
+    tile(FADE_HAZE, out, "haze fading into day"); n += 1
+    # The scenery above the soil: cut into tiles, the same tiles shared.
+    pic = horizon()
+    hmap, seen = [], {"........" * 8: 0}
+    consts["TILE_HORIZON"] = n
+    for ty in range(0, 64, 8):
+        for tx in range(0, 160, 8):
+            t = [l[tx:tx + 8] for l in pic[ty:ty + 8]]
+            key = "".join(t)
+            if key not in seen:
+                seen[key] = n
+                tile(t, out, "scenery"); n += 1
+            hmap.append(seen[key])
     consts["TILE_STEM"] = n
     for leaf in (False, True):
         for mask in range(16):
@@ -352,6 +535,11 @@ def main():
             tile(bud(look, join), out, f"bud, {lname}, joins {jname}"); n += 1
     consts["TILE_BLOCK"] = n;    tile(BLOCK, out, "solid block"); n += 1
     out += ["TilesEnd::", ""]
+    # The scenery's map: which tile goes in each of its 20 x 8 spots (0 = sky).
+    out += ["; The scenery above the soil: 8 rows of 20 tiles.", "HorizonMap::"]
+    for r in range(8):
+        out.append("    db " + ", ".join(str(v) for v in hmap[r * 20:(r + 1) * 20]))
+    out.append("")
     open(os.path.join(src, "gfx.asm"), "w").write("\n".join(out))
 
     cm = ["; GENERATED by art/make_gfx.py. Text characters -> font tile numbers, plus tile numbers.",
